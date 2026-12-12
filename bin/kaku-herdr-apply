@@ -42,6 +42,7 @@ fi
 DO_SWITCH_LAYOUT=1
 DO_PLANNOTATOR=1
 FORCE_PLANNOTATOR=0
+IF_NEEDED=0
 QUIET=0
 CHECK_ONLY=0
 LAYOUT_NAME="herdr-inbox"
@@ -60,6 +61,7 @@ completa por defecto). No edita .bashrc, .zshrc ni config.fish.
 
 Opciones:
   --check              Solo verifica el estado; no cambia nada.
+  --if-needed          Solo aplica si state.json falta o tiene otra versión.
   --no-switch-layout   No activar el layout herdr-inbox.
   --skip-plannotator   No instalar/actualizar Plannotator.
   --force-plannotator  Reinstalar Plannotator aunque ya esté al día.
@@ -77,6 +79,7 @@ EOF
 while [ $# -gt 0 ]; do
   case "$1" in
     --check)             CHECK_ONLY=1 ;;
+    --if-needed)         IF_NEEDED=1 ;;
     --no-switch-layout)  DO_SWITCH_LAYOUT=0 ;;
     --skip-plannotator)  DO_PLANNOTATOR=0 ;;
     --force-plannotator) FORCE_PLANNOTATOR=1 ;;
@@ -562,6 +565,16 @@ main() {
 
   [ -d "$APP_HOME" ] || die "no existe la config de Herdr App en $APP_HOME (abre Herdr App al menos una vez)"
   command -v herdr-app >/dev/null 2>&1 || die "falta herdr-app"
+
+  if [ "$IF_NEEDED" = 1 ] && [ -f "$STATE_HOME/state.json" ]; then
+    local applied_ver
+    applied_ver="$(jq -r '.version // empty' "$STATE_HOME/state.json" 2>/dev/null || true)"
+    if [ "$applied_ver" = "$VERSION" ] && [ "$(jq '.check_failures | length' "$STATE_HOME/state.json" 2>/dev/null || echo 1)" -eq 0 ]; then
+      log "  kaku-herdr $VERSION ya aplicado"
+      exit 0
+    fi
+  fi
+
   verify_sources
 
   prepare_keys_workfile

@@ -47,12 +47,11 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	  rsync -rlpt --no-acls --no-xattrs --chmod=a+rX,go-w --exclude .git --exclude .github --exclude node_modules "$(MODS_DIR)/$$name/" "$(SHARE)/src/$$name/"; \
 	done; \
 	find "$(SHARE)" -type d -exec chmod 0755 {} +; \
-	install -Dm644 systemd/user/kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.path"; \
 	install -Dm644 systemd/user/kaku-herdr-sync.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.service"; \
 	install -Dm644 systemd/user/kaku-herdr-bootstrap.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-bootstrap.path"; \
 	install -Dm644 systemd/user/kaku-herdr-bootstrap.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-bootstrap.service"; \
 	install -d "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants"; \
-	ln -snf ../kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"; \
+	ln -snf ../kaku-herdr-sync.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-sync.service"; \
 	ln -snf ../kaku-herdr-bootstrap.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-bootstrap.path"; \
 	install -Dm644 pacman/95-kaku-herdr-activate.hook "$(DESTDIR)$(PREFIX)/share/libalpm/hooks/95-kaku-herdr-activate.hook"; \
 	install -Dm755 pacman/activate-user-sessions "$(DESTDIR)$(PREFIX)/lib/kaku-herdr/activate-user-sessions"

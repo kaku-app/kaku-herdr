@@ -1,9 +1,0 @@
-[Unit]
-Description=Detecta actualizaciones del paquete kaku-herdr
-
-[Path]
-PathChanged=/usr/share/kaku-herdr/version
-Unit=kaku-herdr-sync.service
-
-[Install]
-WantedBy=default.target

@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Ejecutado por pacman (95-kaku-herdr-activate.hook) tras instalar o actualizar
-# kaku-herdr. Activa sync.path y bootstrap.path en sesiones de usuario activas
-# sin bloquear pacman y sin fallar en chroot/CI/headless.
+# Ejecutado por pacman (95-kaku-herdr-activate.hook) en PostTransaction (cuando
+# el 100% de los archivos ya fueron desempaquetados) para activar bootstrap.path
+# y sincronizar sesiones activas sin condición de carrera y sin bloquear pacman.
 set -u
-
-pkg_ver="$(tr -d '[:space:]' < /usr/share/kaku-herdr/version 2>/dev/null || true)"
 
 for dir in /run/user/[0-9]*; do
   [ -S "$dir/bus" ] || continue
@@ -20,15 +18,9 @@ for dir in /run/user/[0-9]*; do
       >/dev/null 2>&1 || true
   }
 
-  run_user_ctl "start --no-block kaku-herdr-sync.path kaku-herdr-bootstrap.path"
-
-  # Si el usuario ya tenía Herdr App + state.json con una versión anterior (p. ej. si
-  # sync.path aún no estaba activo antes del upgrade), disparar la sincronización ya.
+  run_user_ctl "start --no-block kaku-herdr-bootstrap.path"
   if [ -d "$home/.config/herdr-app" ] && [ -f "$home/.local/share/kaku-herdr/state.json" ]; then
-    cur_ver="$(jq -r '.version // empty' "$home/.local/share/kaku-herdr/state.json" 2>/dev/null || true)"
-    if [ -n "$pkg_ver" ] && [ "$cur_ver" != "$pkg_ver" ]; then
-      run_user_ctl "start --no-block kaku-herdr-sync.service"
-    fi
+    run_user_ctl "start --no-block kaku-herdr-sync.service"
   fi
 done
 

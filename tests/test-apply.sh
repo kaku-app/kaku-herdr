@@ -39,8 +39,10 @@ assert_cond "make install NO pisa /usr/bin/hc (propiedad de herdr-core)" test ! 
 assert_cond "make install incluye src/herdr-chats/bin/hc" test -x "$STAGE/usr/share/kaku-herdr/src/herdr-chats/bin/hc"
 assert_cond "make install incluye mod kaku-leader" \
   test -f "$STAGE/usr/share/kaku-herdr/mods/kaku-leader/main.js"
-assert_cond "make install habilita kaku-herdr-sync.path en default.target.wants" \
-  test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"
+assert_cond "make install habilita kaku-herdr-sync.service en default.target.wants" \
+  test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-sync.service"
+assert_cond "make install NO instala kaku-herdr-sync.path (evita race mid-pacman)" \
+  test ! -e "$STAGE/usr/lib/systemd/user/kaku-herdr-sync.path"
 assert_cond "make install habilita kaku-herdr-bootstrap.path en default.target.wants" \
   test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-bootstrap.path"
 assert_cond "make install instala hook ALPM 95-kaku-herdr-activate.hook" \
