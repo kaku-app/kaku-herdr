@@ -10,6 +10,7 @@ Por eso `kaku-herdr` establece **`Alt+Space`** como **única tecla líder** (0 c
 |---|---|---|
 | **Navegación** | `k` | Abrir **Herdr Pilot** |
 | | `p` | **Picker** de workspaces y tabs |
+| | `/` | **Paleta de comandos** (`app.palette`) |
 | | `f` | **Filter** Inbox |
 | | `h` | Volver a **Home** |
 | | `l` | Enfocar **Sidebar** |
@@ -20,16 +21,21 @@ Por eso `kaku-herdr` establece **`Alt+Space`** como **única tecla líder** (0 c
 | | `g` | Abrir panel **Git Review** |
 | | `d` | Abrir panel **Details** |
 | | `t` | Menú de **superficies** del panel derecho |
-| **Inbox** | `s` | **Settle** (archivar agente) |
+| **Inbox & App** | `s` | **Settle** (archivar agente) |
 | | `z` | **Undo** settle/cierre |
 | | `r` | **Clean up** |
 | | `,` | **Settings** del layout Inbox |
-| **Tabs & Spaces** | `c` | **Nuevo tab** (o New en Home) |
-| | `n` | **Nuevo espacio** |
+| | `a` | **Ajustes Herdr** (`app.settings`) |
+| | `?` | **Todos los atajos** (buscador vivo `app.help`) |
+| **Panes & Tabs** | `v` (o `\|`) | **Split derecha** (`pane.split` right) |
+| | `-` | **Split abajo** (`pane.split` down) |
+| | `m` | **Maximizar / restaurar pane** (`pane.zoom`) |
 | | `x` | **Cerrar pane** |
+| | `c` | **Nuevo tab** (o New en Home) |
 | | `q` | **Cerrar tab** |
+| | `n` | **Nuevo espacio** |
+| **Footer** | `1` … `9` | Ir a **Tab 1..9** |
 | | `[` / `]` | Space **anterior / siguiente** |
-| | `1` … `9` | Ir a **Tab 1..9** |
 | **Cancelar** | `Esc` / `Alt+Space` | Cerrar la barra líder |
 
 ## Atajos directos rápidos (máximo 2–3 teclas, sin 4 teclas)

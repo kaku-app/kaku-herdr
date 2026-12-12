@@ -1,6 +1,7 @@
 // kaku-leader: overlay Which-Key artesanal abierto con Alt+Space.
-// 4 columnas balanceadas, keycaps físicos con color semántico del tema activo,
-// estado vivo de agentes en header y barra interactiva de tabs 1..9 en footer.
+// 4 columnas balanceadas (7 | 6 | 6 | 7), keycaps físicos con color semántico
+// del tema activo, estado vivo de agentes en header y footer interactivo
+// con Tabs 1..9 + Spaces [ ].
 
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -24,6 +25,7 @@ const GROUPS = [
     items: [
       { key: "k", label: "Pilot", go: () => run("mod.open", { name: "pilot" }) },
       { key: "p", label: "Picker", go: () => run("mod.open", { name: "t3-picker" }) },
+      { key: "/", label: "Paleta comandos", go: () => run("app.palette") },
       { key: "f", label: "Filtrar Inbox", go: () => run("t3-tabs.filter") },
       { key: "h", label: "Ir a Home", go: () => run("t3-tabs.home") },
       { key: "l", label: "Enfocar sidebar", go: () => run("t3-tabs.sidebar") },
@@ -45,34 +47,46 @@ const GROUPS = [
   },
   {
     id: "inbox",
-    title: "INBOX",
+    title: "INBOX & APP",
     tone: (t) => t.blocked ?? t.ansi3 ?? "#e5c07b",
     items: [
       { key: "s", label: "Settle (archivar)", go: () => run("t3-tabs.settle") },
       { key: "z", label: "Undo (deshacer)", go: () => run("t3-tabs.undo") },
       { key: "r", label: "Clean up", go: () => run("t3-tabs.cleanup") },
       { key: ",", label: "Ajustes Inbox", go: () => run("t3-tabs.settings") },
-      { key: "x", label: "Cerrar pane", go: () => run("t3-tabs.close-pane") },
+      { key: "a", label: "Ajustes Herdr", go: () => run("app.settings") },
+      { key: "?", label: "Todos los atajos", go: () => run("app.help") },
     ],
   },
   {
-    id: "tabs",
-    title: "TABS & SPACES",
+    id: "panes",
+    title: "PANES & TABS",
     tone: (t) => t.done ?? t.ansi2 ?? "#98c379",
     items: [
+      { key: "v", aliases: ["|"], label: "Split derecha", go: () => run("pane.split", { direction: "right" }) },
+      { key: "-", label: "Split abajo", go: () => run("pane.split", { direction: "down" }) },
+      { key: "m", label: "Maximizar pane", go: () => run("pane.zoom") },
+      { key: "x", label: "Cerrar pane", go: () => run("t3-tabs.close-pane") },
       { key: "c", label: "Nuevo tab", go: () => run("t3-tabs.new") },
-      { key: "n", label: "Nuevo espacio", go: () => run("space.new") },
       { key: "q", label: "Cerrar tab", go: () => run("t3-tabs.close-tab") },
-      { key: "[", label: "Space anterior", go: () => run("t3-tabs.space-prev") },
-      { key: "]", label: "Space siguiente", go: () => run("t3-tabs.space-next") },
+      { key: "n", label: "Nuevo espacio", go: () => run("space.new") },
     ],
   },
 ];
 
+const SPACE_NAV = [
+  { key: "[", label: "Space anterior", go: () => run("t3-tabs.space-prev") },
+  { key: "]", label: "Space siguiente", go: () => run("t3-tabs.space-next") },
+];
+
 const BY_KEY = new Map();
 for (const group of GROUPS) {
-  for (const item of group.items) BY_KEY.set(item.key, item);
+  for (const item of group.items) {
+    BY_KEY.set(item.key, item);
+    for (const alias of item.aliases ?? []) BY_KEY.set(alias, item);
+  }
 }
+for (const item of SPACE_NAV) BY_KEY.set(item.key, item);
 for (let i = 1; i <= 9; i++) {
   BY_KEY.set(String(i), {
     key: String(i),
@@ -140,7 +154,12 @@ export default class KakuLeader extends View {
       return;
     }
     if (mods.control || mods.alt || mods.platform) return;
-    const item = BY_KEY.get(e.key);
+    const ch = e.key_char && e.key_char.length === 1 ? e.key_char : null;
+    const item =
+      (ch && BY_KEY.get(ch)) ||
+      (mods.shift && e.key === "/" ? BY_KEY.get("?") : null) ||
+      BY_KEY.get(e.key) ||
+      (ch ? BY_KEY.get(ch.toLowerCase()) : null);
     if (!item) return;
     cx.stop_propagation();
     this.trigger(item);
@@ -208,6 +227,49 @@ export default class KakuLeader extends View {
       );
   }
 
+  renderFooterChip(key, label, active, exists, tone, t) {
+    const fg = t.foreground ?? "#e6e8ee";
+    const border = t.border ?? "#2c313c";
+    const solidFg = t.solid_foreground ?? t.background ?? "#101218";
+    const isHot = this.hoveredKey === key;
+
+    return div()
+      .flex()
+      .items_center()
+      .justify_center()
+      .w(20)
+      .h(20)
+      .rounded(5)
+      .cursor_pointer()
+      .when(!exists && !isHot, (el) => el.opacity(0.35))
+      .bg(
+        isHot
+          ? tone
+          : active
+            ? alpha(tone, "2e")
+            : alpha(fg, "0a")
+      )
+      .border_1()
+      .border_color(
+        isHot || active ? alpha(tone, "99") : alpha(border, "77")
+      )
+      .text_size(11)
+      .font_bold()
+      .text_color(isHot ? solidFg : active ? tone : fg)
+      .on_hover((over, cx) => {
+        const next = over ? key : (this.hoveredKey === key ? null : this.hoveredKey);
+        if (next !== this.hoveredKey) {
+          this.hoveredKey = next;
+          cx.notify();
+        }
+      })
+      .on_mouse_down("left", (_e, cx) => {
+        cx.stop_propagation();
+        this.trigger(BY_KEY.get(key));
+      })
+      .child(label);
+  }
+
   render(_cx) {
     const t = theme();
     const live = liveSummary();
@@ -220,7 +282,7 @@ export default class KakuLeader extends View {
     const muted = t.muted ?? "#8b92a5";
     const dim = t.dim ?? alpha(muted, "b8");
     const accent = t.accent ?? "#7aa2f7";
-    const solidFg = t.solid_foreground ?? t.background ?? "#101218";
+    const spaceTone = t.done ?? t.ansi2 ?? "#98c379";
 
     const pills = [];
     if (live.blocked > 0) {
@@ -328,7 +390,7 @@ export default class KakuLeader extends View {
               )
           )
       )
-      // 4 columnas verticales balanceadas con divisores sutiles
+      // 4 columnas verticales balanceadas (7 | 6 | 6 | 7) con divisores sutiles
       .child(
         h_flex()
           .w_full()
@@ -364,7 +426,7 @@ export default class KakuLeader extends View {
             })
           )
       )
-      // Footer compacto: strip interactivo de tabs 1..9 + atajos rápidos
+      // Footer compacto: Tabs 1..9 + Spaces [ ] + atajos directos
       .child(
         h_flex()
           .w_full()
@@ -379,57 +441,31 @@ export default class KakuLeader extends View {
             h_flex()
               .items_center()
               .gap(5)
-              .child(div().text_size(11).font_medium().text_color(muted).pr(4).child("Tabs"))
+              .child(div().text_size(11).font_medium().text_color(muted).pr(3).child("Tabs"))
               .children(
                 Array.from({ length: 9 }, (_, i) => {
                   const n = i + 1;
                   const key = String(n);
-                  const exists = n <= live.tabCount;
-                  const isActive = n === live.activeTab;
-                  const isHot = this.hoveredKey === key;
-                  return div()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .w(20)
-                    .h(20)
-                    .rounded(5)
-                    .cursor_pointer()
-                    .when(!exists && !isHot, (el) => el.opacity(0.35))
-                    .bg(
-                      isHot
-                        ? accent
-                        : isActive
-                          ? alpha(accent, "2e")
-                          : alpha(fg, "0a")
-                    )
-                    .border_1()
-                    .border_color(
-                      isHot || isActive ? alpha(accent, "99") : alpha(border, "77")
-                    )
-                    .text_size(11)
-                    .font_bold()
-                    .text_color(isHot ? solidFg : isActive ? accent : fg)
-                    .on_hover((over, cx) => {
-                      const next = over ? key : (this.hoveredKey === key ? null : this.hoveredKey);
-                      if (next !== this.hoveredKey) {
-                        this.hoveredKey = next;
-                        cx.notify();
-                      }
-                    })
-                    .on_mouse_down("left", (_e, cx) => {
-                      cx.stop_propagation();
-                      this.trigger(BY_KEY.get(key));
-                    })
-                    .child(key);
+                  return this.renderFooterChip(
+                    key,
+                    key,
+                    n === live.activeTab,
+                    n <= live.tabCount,
+                    accent,
+                    t
+                  );
                 })
               )
+              .child(div().w(1).h(14).mx(6).bg(alpha(border, "88")))
+              .child(div().text_size(11).font_medium().text_color(muted).pr(2).child("Spaces"))
+              .child(this.renderFooterChip("[", "[", false, true, spaceTone, t))
+              .child(this.renderFooterChip("]", "]", false, true, spaceTone, t))
           )
           .child(
             div()
               .text_size(11)
               .text_color(alpha(fg, "82"))
-              .child("Alt+H/J/K/L panes · Ctrl+1..9 spaces · Ctrl+Shift+B sidebar")
+              .child("Alt+H/J/K/L panes · Ctrl+1..9 spaces · F2 renombrar")
           )
       );
   }
