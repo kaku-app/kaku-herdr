@@ -47,11 +47,16 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	find "$(SHARE)" -type d -exec chmod 0755 {} +; \
 	install -Dm644 systemd/user/kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.path"; \
 	install -Dm644 systemd/user/kaku-herdr-sync.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.service"; \
+	install -Dm644 systemd/user/kaku-herdr-bootstrap.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-bootstrap.path"; \
+	install -Dm644 systemd/user/kaku-herdr-bootstrap.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-bootstrap.service"; \
 	install -d "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants"; \
-	ln -snf ../kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"
+	ln -snf ../kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"; \
+	ln -snf ../kaku-herdr-bootstrap.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants/kaku-herdr-bootstrap.path"; \
+	install -Dm644 pacman/95-kaku-herdr-activate.hook "$(DESTDIR)$(PREFIX)/share/libalpm/hooks/95-kaku-herdr-activate.hook"; \
+	install -Dm755 pacman/activate-user-sessions "$(DESTDIR)$(PREFIX)/lib/kaku-herdr/activate-user-sessions"
 
 lint: ## Ejecuta shellcheck sobre todos los scripts
-	shellcheck bin/kaku-herdr-apply install.sh shims/pbcopy shims/osascript tests/test-apply.sh
+	shellcheck bin/kaku-herdr-apply install.sh shims/pbcopy shims/osascript pacman/activate-user-sessions tests/test-apply.sh
 
 test: ## Ejecuta la suite de pruebas aisladas (sin tocar $HOME real)
 	bash tests/test-apply.sh

@@ -4,8 +4,8 @@ Fuente única de la verdad (**SSoT**) de **Herdr App** para la suite **革 | kak
 
 ## Arquitectura
 
-- **Empaquetado Arch (`pacman` vía `[omarchy-personal]`):** instala en `/usr/bin/kaku-herdr-apply`, `/usr/share/kaku-herdr/` y `/usr/lib/systemd/user/kaku-herdr-sync.{path,service}`.
-- **Sincronización automática sin Chezmoi:** `kaku-herdr-sync.path` (habilitado vía `default.target.wants`) vigila `/usr/share/kaku-herdr/version`. Cada vez que `pacman -Syu` actualiza `kaku-herdr`, `systemd --user` dispara `kaku-herdr-apply` en tu sesión.
+- **Empaquetado Arch (`pacman` vía `[omarchy-personal]`):** instala `/usr/bin/kaku-herdr-apply`, `/usr/share/kaku-herdr/`, unidades `systemd --user` (`kaku-herdr-sync` + `kaku-herdr-bootstrap`) y el hook ALPM `95-kaku-herdr-activate.hook`.
+- **100% automático desde el primer `pacman -S kaku-herdr` (cero comandos manuales, sin Chezmoi):** el hook ALPM activa `kaku-herdr-bootstrap.path` (que aplica todo automáticamente al primer inicio de Herdr App y se detiene al crear `state.json`) y `kaku-herdr-sync.path` (que resincroniza tras cada `pacman -Syu`).
 - **Sin choques con dotfiles de shells ni con `herdr-core`:** `/usr/bin/hc` sigue siendo de `herdr-core`, y el shim envoltorio de `herdr-chats` + los shims Linux se enlazan en `~/.local/bin/` (ya en `PATH`); nunca se modifican `.bashrc`, `.zshrc` ni `config.fish`.
 - **Blindaje de atajos:** `keys.json` se guarda en `~/.local/share/kaku-herdr/keys.json` y se enlaza por symlink en `~/.config/herdr-app/keys.json`, activando el opt-out oficial de `omarchy-refresh-herdr-app`.
 

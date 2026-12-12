@@ -39,6 +39,12 @@ assert_cond "make install NO pisa /usr/bin/hc (propiedad de herdr-core)" test ! 
 assert_cond "make install incluye src/herdr-chats/bin/hc" test -x "$STAGE/usr/share/kaku-herdr/src/herdr-chats/bin/hc"
 assert_cond "make install habilita kaku-herdr-sync.path en default.target.wants" \
   test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"
+assert_cond "make install habilita kaku-herdr-bootstrap.path en default.target.wants" \
+  test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-bootstrap.path"
+assert_cond "make install instala hook ALPM 95-kaku-herdr-activate.hook" \
+  test -f "$STAGE/usr/share/libalpm/hooks/95-kaku-herdr-activate.hook"
+assert_cond "make install instala helper /usr/lib/kaku-herdr/activate-user-sessions" \
+  test -x "$STAGE/usr/lib/kaku-herdr/activate-user-sessions"
 
 # 2. Preparar HOME, HERDR_APP_HOME y stub de herdr-app aislados
 FAKE_HOME="$TMP/home"

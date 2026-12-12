@@ -1,0 +1,10 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = kaku-herdr
+
+[Action]
+Description = Activando kaku-herdr en sesiones de usuario activas...
+When = PostTransaction
+Exec = /usr/lib/kaku-herdr/activate-user-sessions

@@ -1,0 +1,10 @@
+[Unit]
+Description=Aplica kaku-herdr automáticamente al primer inicio de Herdr App
+ConditionPathExists=!%h/.local/share/kaku-herdr/state.json
+
+[Path]
+PathExists=%h/.config/herdr-app/shared.json
+Unit=kaku-herdr-bootstrap.service
+
+[Install]
+WantedBy=default.target

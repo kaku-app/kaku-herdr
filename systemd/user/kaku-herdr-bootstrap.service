@@ -1,0 +1,10 @@
+[Unit]
+Description=Aplicación inicial automática de kaku-herdr
+ConditionPathIsDirectory=%h/.config/herdr-app
+ConditionPathExists=!%h/.local/share/kaku-herdr/state.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kaku-herdr-apply --quiet
+ExecStartPost=-/usr/bin/systemctl --user stop kaku-herdr-bootstrap.path
+TimeoutStartSec=15m
