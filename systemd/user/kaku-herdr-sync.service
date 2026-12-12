@@ -1,0 +1,8 @@
+[Unit]
+Description=Sincroniza Herdr App y Plannotator tras actualizar kaku-herdr
+ConditionPathIsDirectory=%h/.config/herdr-app
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/kaku-herdr-apply --quiet
+TimeoutStartSec=15m

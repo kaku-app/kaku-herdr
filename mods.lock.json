@@ -1,0 +1,22 @@
+{
+  "herdr-inbox": {
+    "repo": "kaku-app/herdr-inbox",
+    "branch": "personal",
+    "rev": "1c141cb9d32c831b613e0d7becc815a2b1415606"
+  },
+  "herdr-mentions": {
+    "repo": "kaku-app/herdr-mentions",
+    "branch": "personal",
+    "rev": "3c7f1101b51653703ce64dd71b3f98bbcfa7cc43"
+  },
+  "herdr-chats": {
+    "repo": "kaku-app/herdr-chats",
+    "branch": "personal",
+    "rev": "52de1f61f6715fe6f941e1c35b46278af8ede311"
+  },
+  "herdr-pilot": {
+    "repo": "kaku-app/herdr-pilot",
+    "branch": "personal",
+    "rev": "146de97c69370bb4b50002aa392c1933bab97aa7"
+  }
+}

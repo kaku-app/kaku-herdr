@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# managed-by: kaku-herdr
+# osascript mínimo para Linux: "display notification" vía notify-send.
+# Ignora en silencio lo que no puede hacer (p. ej. JXA para sonido).
+set -u
+script=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -e) script+="${2:-}"$'\n'; shift 2 ;;
+    -l) shift 2 ;;
+    *) shift ;;
+  esac
+done
+if [[ $script =~ display[[:space:]]+notification[[:space:]]+\"(([^\"\\]|\\.)*)\"[[:space:]]+with[[:space:]]+title[[:space:]]+\"(([^\"\\]|\\.)*)\" ]]; then
+  body=${BASH_REMATCH[1]}
+  title=${BASH_REMATCH[3]}
+  body=$(printf '%s' "$body" | sed 's/\\"/"/g; s/\\\\/\\/g')
+  title=$(printf '%s' "$title" | sed 's/\\"/"/g; s/\\\\/\\/g')
+  command -v notify-send >/dev/null 2>&1 && notify-send --app-name=Herdr "$title" "$body"
+fi
+exit 0

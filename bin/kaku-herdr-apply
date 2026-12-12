@@ -1,0 +1,573 @@
+#!/usr/bin/env bash
+# kaku-herdr-apply: sincroniza los mods, configuración y shims de Herdr App
+# desde el paquete kaku-herdr (o un checkout local) hacia $HOME.
+#
+# Idempotente, 100% independiente de Chezmoi (no modifica .bashrc/.zshrc/config.fish)
+# y blinda keys.json como symlink frente a omarchy-refresh-herdr-app.
+set -euo pipefail
+
+HOME_DIR="${HOME:?HOME no está definido}"
+APP_HOME="${HERDR_APP_HOME:-$HOME_DIR/.config/herdr-app}"
+STATE_HOME="${KAKU_HERDR_STATE:-$HOME_DIR/.local/share/kaku-herdr}"
+BACKUP_DIR="$STATE_HOME/backups"
+KEYS_STORE="$STATE_HOME/keys.json"
+RUN_ID="$(date +%Y%m%d-%H%M%S)"
+PLANNOTATOR_URL="${KAKU_HERDR_PLANNOTATOR_URL:-https://plannotator.ai/install.sh}"
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -n "${KAKU_HERDR_SHARE:-}" ]; then
+  SHARE_DIR="$KAKU_HERDR_SHARE"
+elif [ -f "$SCRIPT_DIR/../mods.lock.json" ]; then
+  SHARE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+else
+  SHARE_DIR="/usr/share/kaku-herdr"
+fi
+
+if [ -n "${KAKU_HERDR_SRC:-}" ]; then
+  SRC_DIR="$KAKU_HERDR_SRC"
+elif [ -d "$SHARE_DIR/src" ]; then
+  SRC_DIR="$SHARE_DIR/src"
+else
+  SRC_DIR="$SHARE_DIR/vendor"
+fi
+
+if [ -f "$SHARE_DIR/version" ]; then
+  VERSION="$(tr -d '[:space:]' < "$SHARE_DIR/version")"
+elif [ -f "$SHARE_DIR/VERSION" ]; then
+  VERSION="$(tr -d '[:space:]' < "$SHARE_DIR/VERSION")"
+else
+  VERSION="0.1.0"
+fi
+
+DO_SWITCH_LAYOUT=1
+DO_PLANNOTATOR=1
+FORCE_PLANNOTATOR=0
+QUIET=0
+CHECK_ONLY=0
+LAYOUT_NAME="herdr-inbox"
+
+log()  { [ "$QUIET" = 1 ] || printf '%s\n' "$*"; }
+warn() { printf '%s\n' "$*" >&2; }
+die()  { warn "error: $*"; exit 1; }
+
+usage() {
+  cat <<'EOF'
+Uso: kaku-herdr-apply [opciones]
+
+Aplica los mods pinneados de Herdr App (Inbox, Mentions, Chats, Pilot),
+atajos personales, ajustes base, shims de Linux y Plannotator (experiencia
+completa por defecto). No edita .bashrc, .zshrc ni config.fish.
+
+Opciones:
+  --check              Solo verifica el estado; no cambia nada.
+  --no-switch-layout   No activar el layout herdr-inbox.
+  --skip-plannotator   No instalar/actualizar Plannotator.
+  --force-plannotator  Reinstalar Plannotator aunque ya esté al día.
+  --quiet              Solo errores (usado por kaku-herdr-sync.service).
+  -h, --help           Esta ayuda.
+
+Variables de entorno:
+  HERDR_APP_HOME       Config de Herdr App (por defecto ~/.config/herdr-app)
+  KAKU_HERDR_SHARE     Assets del paquete (por defecto /usr/share/kaku-herdr)
+  KAKU_HERDR_SRC       Directorio con los 4 mods (por defecto $SHARE/src o vendor)
+  KAKU_HERDR_STATE     Estado, keys.json real y respaldos (~/.local/share/kaku-herdr)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --check)             CHECK_ONLY=1 ;;
+    --no-switch-layout)  DO_SWITCH_LAYOUT=0 ;;
+    --skip-plannotator)  DO_PLANNOTATOR=0 ;;
+    --force-plannotator) FORCE_PLANNOTATOR=1 ;;
+    --quiet)             QUIET=1 ;;
+    -h|--help)           usage; exit 0 ;;
+    *)                   warn "opción desconocida: $1"; usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# --- utilidades -------------------------------------------------------------
+
+require() {
+  local c
+  for c in "$@"; do
+    command -v "$c" >/dev/null 2>&1 || die "falta el comando '$c'"
+  done
+}
+
+backup_path() {
+  local target="$1" rel dest
+  [ -e "$target" ] || [ -L "$target" ] || return 0
+  case "$target" in
+    "$HOME_DIR"/*) rel="${target#"$HOME_DIR"/}" ;;
+    *) rel="$(printf '%s' "$target" | sed 's|^/||; s|/|_|g')" ;;
+  esac
+  dest="$BACKUP_DIR/$RUN_ID/$rel"
+  [ ! -e "$dest" ] || return 0
+  mkdir -p "$(dirname "$dest")"
+  cp -a "$target" "$dest"
+  log "  respaldo: $target -> $dest"
+}
+
+backup_file_from_copy() {
+  local src_copy="$1" logical_path="$2" rel dest
+  [ -f "$src_copy" ] || return 0
+  case "$logical_path" in
+    "$HOME_DIR"/*) rel="${logical_path#"$HOME_DIR"/}" ;;
+    *) rel="$(printf '%s' "$logical_path" | sed 's|^/||; s|/|_|g')" ;;
+  esac
+  dest="$BACKUP_DIR/$RUN_ID/$rel"
+  [ ! -e "$dest" ] || return 0
+  mkdir -p "$(dirname "$dest")"
+  cp -p "$src_copy" "$dest"
+  log "  respaldo: $logical_path -> $dest"
+}
+
+prune_backups() {
+  [ -d "$BACKUP_DIR" ] || return 0
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null |
+    sort -r | tail -n +11 | while IFS= read -r old; do
+      [ -n "$old" ] && rm -rf "$BACKUP_DIR/${old:?}"
+    done
+}
+
+LOCK_CLEANUP_DIR=""
+TMP_WORK=""
+cleanup() {
+  [ -z "$TMP_WORK" ] || rm -rf "$TMP_WORK"
+  [ -z "$LOCK_CLEANUP_DIR" ] || rmdir "$LOCK_CLEANUP_DIR" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+lock() {
+  mkdir -p "$STATE_HOME"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$STATE_HOME/.lock"
+    flock -n 9 || die "otra ejecución de kaku-herdr-apply está en curso"
+  else
+    mkdir "$STATE_HOME/.lockdir" 2>/dev/null || die "otra ejecución en curso"
+    LOCK_CLEANUP_DIR="$STATE_HOME/.lockdir"
+  fi
+}
+
+ensure_symlink() {
+  local target="$1" link="$2" want
+  want="$(readlink -f "$target")"
+  if [ -L "$link" ] && [ "$(readlink -f "$link" 2>/dev/null || true)" = "$want" ]; then
+    return 0
+  fi
+  if [ -e "$link" ] || [ -L "$link" ]; then
+    backup_path "$link"
+    rm -rf "$link"
+  fi
+  mkdir -p "$(dirname "$link")"
+  ln -s "$target" "$link"
+  log "  enlazado: $link -> $target"
+}
+
+# Fusiona atajos sin pisar los existentes (modo aditivo).
+merge_keys_additive() {
+  local file="$1" extra="$2" tmp
+  [ -f "$file" ] || { mkdir -p "$(dirname "$file")"; printf '{}\n' > "$file"; }
+  jq -e 'type == "object"' "$file" >/dev/null 2>&1 || die "JSON inválido: $file"
+  tmp="$(mktemp "$TMP_WORK/keys.XXXXXX")"
+  jq --slurpfile add "$extra" '
+    reduce ($add[0] | to_entries[]) as $s (.;
+      (.[$s.key] // {}) as $cur
+      | .[$s.key] = ($cur + ($s.value | with_entries(. as $e | select($cur | has($e.key) | not))))
+    )
+  ' "$file" > "$tmp"
+  if cmp -s <(jq -S . "$file") <(jq -S . "$tmp"); then
+    rm -f "$tmp"
+    return 0
+  fi
+  chmod --reference="$file" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$file"
+}
+
+# Fusiona atajos personales (los explícitos en personal ganan sobre defaults).
+merge_keys_override() {
+  local file="$1" extra="$2" tmp
+  [ -f "$extra" ] || return 0
+  jq -e 'type == "object"' "$extra" >/dev/null 2>&1 || die "JSON inválido: $extra"
+  if [ "$(jq 'length' "$extra")" -eq 0 ]; then
+    return 0
+  fi
+  [ -f "$file" ] || { mkdir -p "$(dirname "$file")"; printf '{}\n' > "$file"; }
+  tmp="$(mktemp "$TMP_WORK/keys-personal.XXXXXX")"
+  jq --slurpfile ov "$extra" '
+    reduce ($ov[0] | to_entries[]) as $s (.;
+      .[$s.key] = ((.[$s.key] // {}) + $s.value)
+    )
+  ' "$file" > "$tmp"
+  if cmp -s <(jq -S . "$file") <(jq -S . "$tmp"); then
+    rm -f "$tmp"
+    return 0
+  fi
+  chmod --reference="$file" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$file"
+  log "  atajos personales aplicados: $extra"
+}
+
+# --- manejo blindado de keys.json (symlink anti omarchy-refresh-herdr-app) --
+
+INITIAL_KEYS_SNAP=""
+prepare_keys_workfile() {
+  local k="$APP_HOME/keys.json"
+  if [ -L "$k" ]; then
+    if [ -f "$k" ]; then
+      INITIAL_KEYS_SNAP="$TMP_WORK/keys.initial.json"
+      cp -p "$k" "$INITIAL_KEYS_SNAP"
+      rm -f "$k"
+      cp -p "$INITIAL_KEYS_SNAP" "$k"
+    else
+      # Symlink roto: recuperar desde KEYS_STORE si existe
+      rm -f "$k"
+      if [ -f "$KEYS_STORE" ]; then
+        INITIAL_KEYS_SNAP="$TMP_WORK/keys.initial.json"
+        cp -p "$KEYS_STORE" "$INITIAL_KEYS_SNAP"
+        cp -p "$KEYS_STORE" "$k"
+      fi
+    fi
+  elif [ -f "$k" ]; then
+    INITIAL_KEYS_SNAP="$TMP_WORK/keys.initial.json"
+    cp -p "$k" "$INITIAL_KEYS_SNAP"
+  fi
+}
+
+finalize_keys_symlink() {
+  local k="$APP_HOME/keys.json" tmp changed=0
+  [ -f "$k" ] || { mkdir -p "$APP_HOME"; printf '{}\n' > "$k"; }
+  jq -e 'type == "object"' "$k" >/dev/null 2>&1 || die "JSON inválido al finalizar: $k"
+
+  if [ -n "$INITIAL_KEYS_SNAP" ] && [ -f "$INITIAL_KEYS_SNAP" ]; then
+    if ! cmp -s <(jq -S . "$INITIAL_KEYS_SNAP") <(jq -S . "$k"); then
+      changed=1
+      backup_file_from_copy "$INITIAL_KEYS_SNAP" "$k"
+    fi
+  else
+    changed=1
+  fi
+
+  mkdir -p "$STATE_HOME"
+  if [ "$changed" = 1 ] || [ ! -f "$KEYS_STORE" ] || ! cmp -s <(jq -S . "$KEYS_STORE") <(jq -S . "$k"); then
+    tmp="$(mktemp "$STATE_HOME/.keys.json.XXXXXX")"
+    cp -p "$k" "$tmp"
+    mv "$tmp" "$KEYS_STORE"
+    log "  atajos actualizados: $KEYS_STORE"
+  fi
+
+  rm -f "$k"
+  ln -s "$KEYS_STORE" "$k"
+}
+
+# --- instaladores -----------------------------------------------------------
+
+REPO_NAMES=(herdr-inbox herdr-mentions herdr-chats herdr-pilot)
+declare -A REPO_COMMITS=()
+
+read_lock_commits() {
+  local lockfile="$SHARE_DIR/mods.lock.json" name rev
+  for name in "${REPO_NAMES[@]}"; do
+    rev=""
+    if [ -f "$lockfile" ]; then
+      rev="$(jq -r --arg n "$name" '.[$n].rev // empty' "$lockfile" 2>/dev/null | cut -c1-7 || true)"
+    fi
+    if [ -z "$rev" ] && [ -d "$SRC_DIR/$name/.git" ]; then
+      rev="$(git -C "$SRC_DIR/$name" rev-parse --short HEAD 2>/dev/null || true)"
+    fi
+    REPO_COMMITS[$name]="${rev:-pinned}"
+  done
+}
+
+verify_sources() {
+  local name
+  for name in "${REPO_NAMES[@]}"; do
+    [ -d "$SRC_DIR/$name" ] || die "falta el mod '$name' en $SRC_DIR (¿ejecutar 'make fetch-mods' en desarrollo o reinstalar kaku-herdr?)"
+  done
+}
+
+install_mentions() {
+  log "== Herdr Mentions"
+  ensure_symlink "$SRC_DIR/herdr-mentions/mod/mentions" "$APP_HOME/mods/mentions"
+  local extra="$TMP_WORK/mentions-keys.json"
+  cat > "$extra" <<'EOF'
+{
+  "mod:mentions": {
+    "cmd-t": "t3-chrome.surface-menu",
+    "cmd-w": "t3-tabs.panel-close-surface",
+    "ctrl-tab": "t3-tabs.panel-next",
+    "ctrl-shift-tab": "t3-tabs.panel-prev"
+  }
+}
+EOF
+  merge_keys_additive "$APP_HOME/keys.json" "$extra"
+}
+
+install_chats() {
+  log "== Herdr Chats"
+  # Copia real: Herdr App no carga SVGs propios de un mod a través de symlink.
+  mkdir -p "$APP_HOME/mods/chats"
+  rsync -rlpt --chmod=u+w --delete \
+    --exclude gpui-kit.d.ts --exclude jsconfig.json \
+    "$SRC_DIR/herdr-chats/mod/chats/" "$APP_HOME/mods/chats/"
+  # En Arch, /usr/bin/hc ya viene en el paquete; en modo dev local, enlazar en ~/.local/bin/hc.
+  if ! command -v hc >/dev/null 2>&1 && [ -x "$SRC_DIR/herdr-chats/bin/hc" ]; then
+    ensure_symlink "$SRC_DIR/herdr-chats/bin/hc" "$HOME_DIR/.local/bin/hc"
+  fi
+}
+
+install_pilot() {
+  log "== Herdr Pilot"
+  ensure_symlink "$SRC_DIR/herdr-pilot/mod/pilot" "$APP_HOME/mods/pilot"
+  local extra="$TMP_WORK/pilot-keys.json"
+  cat > "$extra" <<'EOF'
+{
+  "global": { "cmd-shift-k": "mod.open:pilot" },
+  "layout:herdr-inbox": { "cmd-shift-k": "mod.open:pilot" },
+  "mod:pilot": {
+    "escape": "pilot.back",
+    "tab": "pilot.tab-next",
+    "shift-tab": "pilot.tab-prev",
+    "cmd-w": "overlay.close",
+    "cmd-shift-w": "overlay.close"
+  }
+}
+EOF
+  merge_keys_additive "$APP_HOME/keys.json" "$extra"
+}
+
+install_shim_file() {
+  local src="$1" dest="$2" tmp
+  [ -f "$src" ] || return 0
+  tmp="$(mktemp "$TMP_WORK/shim.XXXXXX")"
+  cp "$src" "$tmp"
+  chmod 755 "$tmp"
+  if [ -f "$dest" ] && cmp -s "$tmp" "$dest"; then
+    rm -f "$tmp"
+    return 0
+  fi
+  if [ -e "$dest" ] || [ -L "$dest" ]; then
+    backup_path "$dest"
+  fi
+  mkdir -p "$(dirname "$dest")"
+  mv "$tmp" "$dest"
+  log "  shim instalado: $dest"
+}
+
+install_linux_shims() {
+  [ "$(uname -s)" = "Linux" ] || return 0
+  log "== Shims de Linux (pbcopy, osascript)"
+  local bin="$HOME_DIR/.local/bin"
+  install_shim_file "$SHARE_DIR/shims/pbcopy" "$bin/pbcopy"
+  install_shim_file "$SHARE_DIR/shims/osascript" "$bin/osascript"
+}
+
+install_inbox() {
+  log "== Herdr Inbox"
+  local layout_file="$APP_HOME/layouts/${LAYOUT_NAME}.json"
+  local pre_layout="$TMP_WORK/layout.initial.json"
+  [ -f "$layout_file" ] && cp -p "$layout_file" "$pre_layout"
+  HERDR_APP_HOME="$APP_HOME" "$SRC_DIR/herdr-inbox/scripts/update.sh"
+  if [ -f "$pre_layout" ] && [ -f "$layout_file" ] && ! cmp -s "$pre_layout" "$layout_file"; then
+    backup_file_from_copy "$pre_layout" "$layout_file"
+  fi
+}
+
+apply_personal_settings() {
+  local src="$SHARE_DIR/config/settings.json" dest="$APP_HOME/settings.json" tmp
+  [ -f "$src" ] || return 0
+  jq -e 'type == "object"' "$src" >/dev/null 2>&1 || die "JSON inválido: $src"
+  [ "$(jq 'length' "$src")" -gt 0 ] || return 0
+  [ -f "$dest" ] || printf '{}\n' > "$dest"
+  tmp="$(mktemp "$TMP_WORK/settings.XXXXXX")"
+  jq --slurpfile ov "$src" '. * $ov[0]' "$dest" > "$tmp"
+  if cmp -s <(jq -S . "$dest") <(jq -S . "$tmp"); then
+    rm -f "$tmp"
+    return 0
+  fi
+  backup_path "$dest"
+  chmod --reference="$dest" "$tmp" 2>/dev/null || true
+  mv "$tmp" "$dest"
+  log "  settings fusionados: $dest"
+}
+
+latest_plannotator_version() {
+  local tag="" eff=""
+  if command -v gh >/dev/null 2>&1; then
+    tag="$(gh api repos/backnotprop/plannotator/releases/latest --jq .tag_name 2>/dev/null || true)"
+  fi
+  if [ -z "$tag" ] && command -v curl >/dev/null 2>&1; then
+    eff="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/backnotprop/plannotator/releases/latest" 2>/dev/null || true)"
+    tag="${eff##*/}"
+  fi
+  printf '%s' "${tag#v}"
+}
+
+install_plannotator() {
+  log "== Plannotator"
+  local current="" latest="" script=""
+  if [ "$FORCE_PLANNOTATOR" = 0 ] && command -v plannotator >/dev/null 2>&1; then
+    current="$(plannotator --version 2>/dev/null | grep -oE 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
+    current="${current#v}"
+    latest="$(latest_plannotator_version)"
+    if [ -n "$current" ] && [ -n "$latest" ] && [ "$current" = "$latest" ]; then
+      log "  ya está al día ($current)"
+      return 0
+    fi
+    if [ -n "$current" ] && [ -z "$latest" ]; then
+      log "  sin red para consultar última versión; conservo Plannotator ($current)"
+      return 0
+    fi
+  fi
+  command -v curl >/dev/null 2>&1 || { warn "  falta curl; omito Plannotator"; return 0; }
+  script="$STATE_HOME/cache/install-plannotator.sh"
+  mkdir -p "$(dirname "$script")"
+  if ! curl -fsSL "$PLANNOTATOR_URL" -o "$script"; then
+    warn "  no pude descargar el instalador de Plannotator; sigo con el resto"
+    return 0
+  fi
+  if ! bash "$script" --non-interactive; then
+    warn "  el instalador de Plannotator falló; sigo con el resto"
+  fi
+}
+
+switch_layout() {
+  [ "$DO_SWITCH_LAYOUT" = 1 ] || return 0
+  [ -S "$APP_HOME/herdr-app.sock" ] || { log "  Herdr App no está abierto; no cambio el layout."; return 0; }
+  local current after
+  current="$(jq -r '.layout // empty' "$APP_HOME/shared.json" 2>/dev/null || true)"
+  if [ "$current" = "$LAYOUT_NAME" ]; then
+    log "  layout $LAYOUT_NAME ya activo"
+    return 0
+  fi
+  log "  activando layout $LAYOUT_NAME (actual: ${current:-?})"
+  HERDR_APP_HOME="$APP_HOME" herdr-app "do" layout.switch --name "$LAYOUT_NAME" >/dev/null
+  sleep 0.5
+  after="$(jq -r '.layout // empty' "$APP_HOME/shared.json" 2>/dev/null || true)"
+  if [ "$after" != "$LAYOUT_NAME" ]; then
+    warn "  aviso: Herdr App reportó layout '${after:-?}' en lugar de '$LAYOUT_NAME'"
+  fi
+}
+
+# --- verificación -----------------------------------------------------------
+
+CHECK_FAILURES=()
+check_mod() {
+  local name="$1" folder="$APP_HOME/mods/$1" out
+  if [ ! -f "$folder/main.js" ]; then
+    CHECK_FAILURES+=("$name: no instalado")
+    warn "  FALLO $name: no instalado"
+    return
+  fi
+  out="$(mktemp "$TMP_WORK/check.XXXXXX")"
+  if HERDR_APP_HOME="$APP_HOME" herdr-app check "$folder" >"$out" 2>&1; then
+    log "  ok $name"
+  else
+    CHECK_FAILURES+=("$name")
+    warn "  FALLO $name:"
+    sed 's/^/    /' "$out" >&2
+  fi
+  rm -f "$out"
+}
+
+verify() {
+  log "== Verificación"
+  local m
+  check_mod mentions
+  check_mod chats
+  check_mod pilot
+  for m in t3-tabs t3-inbox t3-chrome; do check_mod "$m"; done
+  if [ ! -L "$APP_HOME/keys.json" ]; then
+    warn "  aviso: $APP_HOME/keys.json no es symlink (vulnerable a omarchy-refresh-herdr-app)"
+  fi
+  if [ -f "$APP_HOME/keys.error" ]; then
+    CHECK_FAILURES+=("keys.json")
+    warn "  FALLO keys.json:"
+    sed 's/^/    /' "$APP_HOME/keys.error" >&2
+  fi
+  if [ -f "$APP_HOME/layout.error" ]; then
+    CHECK_FAILURES+=("layout")
+    warn "  FALLO layout:"
+    sed 's/^/    /' "$APP_HOME/layout.error" >&2
+  fi
+}
+
+write_state() {
+  mkdir -p "$STATE_HOME"
+  local failures_json layout_now
+  failures_json="$(printf '%s\n' "${CHECK_FAILURES[@]+"${CHECK_FAILURES[@]}"}" | jq -R . | jq -s 'map(select(. != ""))')"
+  layout_now="$(jq -r '.layout // ""' "$APP_HOME/shared.json" 2>/dev/null || true)"
+  jq -n \
+    --arg installed_at "$(date -Is)" \
+    --arg version "$VERSION" \
+    --arg app_home "$APP_HOME" \
+    --arg share "$SHARE_DIR" \
+    --arg src "$SRC_DIR" \
+    --arg inbox "${REPO_COMMITS[herdr-inbox]:-}" \
+    --arg mentions "${REPO_COMMITS[herdr-mentions]:-}" \
+    --arg chats "${REPO_COMMITS[herdr-chats]:-}" \
+    --arg pilot "${REPO_COMMITS[herdr-pilot]:-}" \
+    --arg layout "$layout_now" \
+    --argjson failures "$failures_json" \
+    '{version:$version, updated_at:$installed_at, app_home:$app_home, share:$share, src:$src,
+      repos:{inbox:$inbox, mentions:$mentions, chats:$chats, pilot:$pilot},
+      layout:$layout, check_failures:$failures}' > "$STATE_HOME/state.json.tmp"
+  mv "$STATE_HOME/state.json.tmp" "$STATE_HOME/state.json"
+}
+
+summary() {
+  log ""
+  log "Resumen (kaku-herdr $VERSION):"
+  log "  Inbox     ${REPO_COMMITS[herdr-inbox]:-?}"
+  log "  Mentions  ${REPO_COMMITS[herdr-mentions]:-?}"
+  log "  Chats     ${REPO_COMMITS[herdr-chats]:-?}"
+  log "  Pilot     ${REPO_COMMITS[herdr-pilot]:-?}"
+  log "  Estado    $STATE_HOME/state.json"
+  if [ "${#CHECK_FAILURES[@]}" -gt 0 ]; then
+    warn "  Verificación con fallos: ${CHECK_FAILURES[*]}"
+    return 1
+  fi
+  log "  Verificación ok"
+}
+
+# --- principal --------------------------------------------------------------
+
+main() {
+  require jq rsync
+  TMP_WORK="$(mktemp -d "${TMPDIR:-/tmp}/kaku-herdr-apply.XXXXXX")"
+  lock
+  read_lock_commits
+
+  if [ "$CHECK_ONLY" = 1 ]; then
+    log "== Modo verificación (sin cambios)"
+    command -v herdr-app >/dev/null 2>&1 || die "falta herdr-app"
+    verify
+    summary || exit 1
+    exit 0
+  fi
+
+  [ -d "$APP_HOME" ] || die "no existe la config de Herdr App en $APP_HOME (abre Herdr App al menos una vez)"
+  command -v herdr-app >/dev/null 2>&1 || die "falta herdr-app"
+  verify_sources
+
+  prepare_keys_workfile
+  install_mentions
+  install_chats
+  install_pilot
+  install_linux_shims
+  install_inbox
+  merge_keys_override "$APP_HOME/keys.json" "$SHARE_DIR/config/keys.personal.json"
+  finalize_keys_symlink
+  apply_personal_settings
+  [ "$DO_PLANNOTATOR" = 0 ] || install_plannotator
+  switch_layout
+  prune_backups
+
+  verify
+  write_state
+  summary
+}
+
+main "$@"
