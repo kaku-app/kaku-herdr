@@ -34,6 +34,7 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	  [ -d "$(MODS_DIR)/$$name" ] || { printf 'error: falta %s/%s (corre make fetch-mods o pasa MODS_DIR=...)\n' "$(MODS_DIR)" "$$name" >&2; exit 1; }; \
 	done; \
 	install -Dm755 bin/kaku-herdr-apply "$(DESTDIR)$(PREFIX)/bin/kaku-herdr-apply"; \
+	install -Dm755 bin/kaku-herdr-bot "$(DESTDIR)$(PREFIX)/bin/kaku-herdr-bot"; \
 	install -Dm644 VERSION "$(SHARE)/version"; \
 	install -Dm644 mods.lock.json "$(SHARE)/mods.lock.json"; \
 	install -Dm644 config/keys.personal.json "$(SHARE)/config/keys.personal.json"; \
@@ -57,7 +58,7 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	install -Dm755 pacman/activate-user-sessions "$(DESTDIR)$(PREFIX)/lib/kaku-herdr/activate-user-sessions"
 
 lint: ## Ejecuta shellcheck sobre todos los scripts
-	shellcheck bin/kaku-herdr-apply install.sh shims/pbcopy shims/osascript pacman/activate-user-sessions tests/test-apply.sh
+	shellcheck bin/kaku-herdr-apply bin/kaku-herdr-bot install.sh shims/pbcopy shims/osascript pacman/activate-user-sessions tests/test-apply.sh
 
 test: ## Ejecuta la suite de pruebas aisladas (sin tocar $HOME real)
 	bash tests/test-apply.sh

@@ -1,0 +1,338 @@
+#!/usr/bin/env bash
+# kaku-herdr-bot — Helper CLI para enviar órdenes externas (Grok Bot, Telegram,
+# webhooks, cron, SSH) a agentes vivos en Herdr App vía `hc` y registrar ambos
+# lados del hilo en Herdr Chats (`~/.local/state/herdr-chats/`).
+set -euo pipefail
+
+KAKU_HERDR_SHARE="${KAKU_HERDR_SHARE:-/usr/share/kaku-herdr}"
+HC_SHIM="$KAKU_HERDR_SHARE/src/herdr-chats/bin/hc"
+LOG_GROKBOT="$KAKU_HERDR_SHARE/src/herdr-chats/bin/log-grokbot.mjs"
+CHATS_DIR="${HERDR_CHATS_DIR:-$HOME/.local/state/herdr-chats}"
+
+die() { printf 'kaku-herdr-bot: %s\n' "$*" >&2; exit 1; }
+
+resolve_real_hc() {
+  if [ -n "${HERDR_CHATS_REAL_HC:-}" ] && [ -x "$HERDR_CHATS_REAL_HC" ]; then
+    printf '%s\n' "$HERDR_CHATS_REAL_HC"
+    return 0
+  fi
+  if [ -x /usr/bin/hc ]; then
+    printf '/usr/bin/hc\n'
+    return 0
+  fi
+  local cand
+  cand="$(command -v hc 2>/dev/null || true)"
+  [ -n "$cand" ] || die "no se encontró el binario real de hc (instala herdr-core o define HERDR_CHATS_REAL_HC)"
+  printf '%s\n' "$cand"
+}
+
+resolve_runner() {
+  if command -v node >/dev/null 2>&1; then
+    printf 'node\n'
+  elif command -v bun >/dev/null 2>&1; then
+    printf 'bun\n'
+  else
+    die "se requiere node o bun para registrar hilos en Herdr Chats"
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Uso: kaku-herdr-bot <subcomando> [opciones]
+
+Subcomandos:
+  targets [--json]
+      Lista terminales/agentes vivos en herdr-core (`hc ls`).
+
+  send <terminal> <mensaje...> [opciones]
+      Envía una orden a un agente vía `hc send` con etiqueta estructurada
+      `[<bot> <kind> <task_id>] <mensaje>` y la registra en Herdr Chats.
+      Opciones:
+        --bot <nombre>       Nombre del bot (por defecto: grokbot)
+        --task <id>          ID de tarea para correlacionar respuestas (default: t-HHMMSS)
+        --kind <task|note>   Tipo de mensaje (por defecto: task)
+        --wait               Espera a que termine el turno del agente (`hc send --wait`)
+        --timeout <seg>      Timeout para --wait
+        --if <idle|working>  Solo envía si el agente está en ese estado
+        --force              Envía aunque el agente esté bloqueado
+        --json               Imprime resultado estructurado en JSON
+
+  reply [opciones] <resumen...>
+      Registra la respuesta saliente del agente/bridge hacia el bot en el mismo
+      hilo de Herdr Chats (auto-enruta por --task si omites --bot).
+      Opciones:
+        --bridge <terminal>  Terminal agente/bridge (default: $HC_TERMINAL_ID o grokbot-bridge)
+        --task <id>          ID de tarea (correlaciona con el bot de entrada)
+        --bot <nombre>       Bot destino explícito (opcional)
+        --status <estado>    Estado: done | working | blocked | error (default: done)
+        --agent <nombre>     Nombre del agente que responde (opcional)
+        --json-payload <js>  Payload JSON crudo estilo grokbot-send (alternativa a <resumen>)
+        --json               Imprime confirmación en JSON
+
+  log-in <terminal> <mensaje...> [--bot <nombre>] [--task <id>] [--json]
+      Registra un mensaje entrante en Herdr Chats sin invocar `hc send`
+      (útil para bridges que inyectan texto por otro canal).
+
+  threads [--json]
+      Muestra los hilos registrados en ~/.local/state/herdr-chats/index.json.
+
+Variables opcionales:
+  HERDR_CHATS_REAL_HC   Ruta al binario real de hc (default: /usr/bin/hc)
+  HERDR_CHATS_DIR       Directorio del store JSONL (default: ~/.local/state/herdr-chats)
+  KAKU_HERDR_SHARE      Ruta del paquete (default: /usr/share/kaku-herdr)
+EOF
+}
+
+cmd_targets() {
+  local real_hc json=0
+  real_hc="$(resolve_real_hc)"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "opción desconocida en targets: $1" ;;
+    esac
+    shift
+  done
+  if [ "$json" -eq 1 ]; then
+    exec "$real_hc" ls --json
+  fi
+  exec "$real_hc" ls --table
+}
+
+cmd_send() {
+  local bot="grokbot" task_id="" kind="task" json=0
+  local -a hc_flags=() pos=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --bot)      [ $# -ge 2 ] || die "--bot requiere un valor"; bot="$2"; shift 2 ;;
+      --bot=*)    bot="${1#*=}"; shift ;;
+      --task)     [ $# -ge 2 ] || die "--task requiere un valor"; task_id="$2"; shift 2 ;;
+      --task=*)   task_id="${1#*=}"; shift ;;
+      --kind)     [ $# -ge 2 ] || die "--kind requiere un valor"; kind="$2"; shift 2 ;;
+      --kind=*)   kind="${1#*=}"; shift ;;
+      --wait)     hc_flags+=(--wait); shift ;;
+      --force)    hc_flags+=(--force); shift ;;
+      --timeout)  [ $# -ge 2 ] || die "--timeout requiere un valor"; hc_flags+=(--timeout "$2"); shift 2 ;;
+      --timeout=*) hc_flags+=(--timeout "${1#*=}"); shift ;;
+      --if)       [ $# -ge 2 ] || die "--if requiere un valor"; hc_flags+=(--if "$2"); shift 2 ;;
+      --if=*)     hc_flags+=(--if "${1#*=}"); shift ;;
+      --json)     json=1; shift ;;
+      -h|--help)  usage; exit 0 ;;
+      --)         shift; pos+=("$@"); break ;;
+      -*)         die "opción desconocida en send: $1" ;;
+      *)          pos+=("$1"); shift ;;
+    esac
+  done
+
+  [ "${#pos[@]}" -ge 2 ] || die "uso: kaku-herdr-bot send <terminal> <mensaje...> [opciones]"
+  case "$kind" in
+    task|note) ;;
+    *) die "--kind debe ser 'task' o 'note' (recibido: $kind)" ;;
+  esac
+
+  [ -x "$HC_SHIM" ] || die "no se encontró el shim de herdr-chats en $HC_SHIM"
+
+  local target="${pos[0]}"
+  local message="${pos[*]:1}"
+  [ -n "$task_id" ] || task_id="t-$(date +%H%M%S)"
+
+  local real_hc formatted
+  real_hc="$(resolve_real_hc)"
+  formatted="[$bot $kind $task_id] $message"
+
+  # Desactivar HC_TERMINAL_ID garantiza que log-hc.mjs clasifique el envío como
+  # bot externo aunque se ejecute desde dentro de un terminal de Herdr.
+  if [ "$json" -eq 1 ]; then
+    env -u HC_TERMINAL_ID \
+      HERDR_CHATS_REAL_HC="$real_hc" \
+      HERDR_CHATS_DIR="$CHATS_DIR" \
+      "$HC_SHIM" send "${hc_flags[@]}" "$target" "$formatted" >/dev/null
+    jq -n \
+      --arg bot "$bot" \
+      --arg kind "$kind" \
+      --arg task_id "$task_id" \
+      --arg target "$target" \
+      --arg text "$formatted" \
+      '{ok: true, direction: "in", bot: $bot, kind: $kind, task_id: $task_id, target: $target, text: $text}'
+  else
+    env -u HC_TERMINAL_ID \
+      HERDR_CHATS_REAL_HC="$real_hc" \
+      HERDR_CHATS_DIR="$CHATS_DIR" \
+      "$HC_SHIM" send "${hc_flags[@]}" "$target" "$formatted"
+    printf 'ok  in   %s -> %s  [%s] %s\n' "$bot" "$target" "$task_id" "$message"
+  fi
+}
+
+cmd_reply() {
+  local bridge="" bot="" task_id="" status="done" agent="" raw_payload="" json=0
+  local -a pos=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --bridge)        [ $# -ge 2 ] || die "--bridge requiere un valor"; bridge="$2"; shift 2 ;;
+      --bridge=*)      bridge="${1#*=}"; shift ;;
+      --bot)           [ $# -ge 2 ] || die "--bot requiere un valor"; bot="$2"; shift 2 ;;
+      --bot=*)         bot="${1#*=}"; shift ;;
+      --task)          [ $# -ge 2 ] || die "--task requiere un valor"; task_id="$2"; shift 2 ;;
+      --task=*)        task_id="${1#*=}"; shift ;;
+      --status)        [ $# -ge 2 ] || die "--status requiere un valor"; status="$2"; shift 2 ;;
+      --status=*)      status="${1#*=}"; shift ;;
+      --agent)         [ $# -ge 2 ] || die "--agent requiere un valor"; agent="$2"; shift 2 ;;
+      --agent=*)       agent="${1#*=}"; shift ;;
+      --json-payload)  [ $# -ge 2 ] || die "--json-payload requiere un valor"; raw_payload="$2"; shift 2 ;;
+      --json-payload=*) raw_payload="${1#*=}"; shift ;;
+      --json)          json=1; shift ;;
+      -h|--help)       usage; exit 0 ;;
+      --)              shift; pos+=("$@"); break ;;
+      -*)              die "opción desconocida en reply: $1" ;;
+      *)               pos+=("$1"); shift ;;
+    esac
+  done
+
+  [ -f "$LOG_GROKBOT" ] || die "no se encontró log-grokbot.mjs en $LOG_GROKBOT"
+
+  local payload
+  if [ -n "$raw_payload" ]; then
+    jq -e 'type == "object"' >/dev/null <<<"$raw_payload" || die "--json-payload debe ser un objeto JSON válido"
+    payload="$raw_payload"
+  else
+    [ "${#pos[@]}" -ge 1 ] || die "uso: kaku-herdr-bot reply [--bridge <t>] [--task <id>] [--bot <nombre>] <resumen...>"
+    local summary="${pos[*]}"
+    payload="$(jq -cn \
+      --arg task_id "$task_id" \
+      --arg status "$status" \
+      --arg agent "$agent" \
+      --arg summary "$summary" \
+      --arg bot "$bot" \
+      '{}
+       | if $task_id != "" then . + {task_id: $task_id} else . end
+       | if $status  != "" then . + {status: $status}   else . end
+       | if $agent   != "" then . + {agent: $agent}     else . end
+       | if $bot     != "" then . + {bot: $bot}         else . end
+       | . + {summary: $summary}')"
+  fi
+
+  local real_hc runner
+  real_hc="$(resolve_real_hc)"
+  runner="$(resolve_runner)"
+
+  local -a args=(out)
+  [ -n "$bridge" ] && args+=(--bridge "$bridge")
+  [ -n "$bot" ] && args+=(--bot "$bot")
+  args+=("$payload")
+
+  HERDR_CHATS_REAL_HC="$real_hc" \
+    HERDR_CHATS_DIR="$CHATS_DIR" \
+    "$runner" "$LOG_GROKBOT" "${args[@]}"
+
+  if [ "$json" -eq 1 ]; then
+    jq -n \
+      --arg bridge "${bridge:-${HC_TERMINAL_ID:-grokbot-bridge}}" \
+      --arg bot "${bot:-auto}" \
+      --argjson payload "$payload" \
+      '{ok: true, direction: "out", bridge: $bridge, bot: $bot, payload: $payload}'
+  else
+    printf 'ok  out  %s -> %s  %s\n' "${bridge:-${HC_TERMINAL_ID:-grokbot-bridge}}" "${bot:-auto}" "$payload"
+  fi
+}
+
+cmd_log_in() {
+  local bot="grokbot" task_id="" json=0
+  local -a pos=()
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --bot)     [ $# -ge 2 ] || die "--bot requiere un valor"; bot="$2"; shift 2 ;;
+      --bot=*)   bot="${1#*=}"; shift ;;
+      --task)    [ $# -ge 2 ] || die "--task requiere un valor"; task_id="$2"; shift 2 ;;
+      --task=*)  task_id="${1#*=}"; shift ;;
+      --json)    json=1; shift ;;
+      -h|--help) usage; exit 0 ;;
+      --)        shift; pos+=("$@"); break ;;
+      -*)        die "opción desconocida en log-in: $1" ;;
+      *)         pos+=("$1"); shift ;;
+    esac
+  done
+
+  [ "${#pos[@]}" -ge 2 ] || die "uso: kaku-herdr-bot log-in <terminal> <mensaje...> [--bot <nombre>] [--task <id>]"
+  [ -f "$LOG_GROKBOT" ] || die "no se encontró log-grokbot.mjs en $LOG_GROKBOT"
+
+  local target="${pos[0]}"
+  local message="${pos[*]:1}"
+  [ -n "$task_id" ] || task_id="t-$(date +%H%M%S)"
+
+  local real_hc runner
+  real_hc="$(resolve_real_hc)"
+  runner="$(resolve_runner)"
+
+  HERDR_CHATS_REAL_HC="$real_hc" \
+    HERDR_CHATS_DIR="$CHATS_DIR" \
+    "$runner" "$LOG_GROKBOT" in --bridge "$target" --bot "$bot" "$task_id" "$message"
+
+  if [ "$json" -eq 1 ]; then
+    jq -n \
+      --arg bot "$bot" \
+      --arg target "$target" \
+      --arg task_id "$task_id" \
+      --arg message "$message" \
+      '{ok: true, direction: "in", logged_only: true, bot: $bot, target: $target, task_id: $task_id, message: $message}'
+  else
+    printf 'ok  log  %s -> %s  [%s] %s\n' "$bot" "$target" "$task_id" "$message"
+  fi
+}
+
+cmd_threads() {
+  local json=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --json) json=1 ;;
+      -h|--help) usage; exit 0 ;;
+      *) die "opción desconocida en threads: $1" ;;
+    esac
+    shift
+  done
+
+  local idx="$CHATS_DIR/index.json"
+  if [ ! -f "$idx" ]; then
+    if [ "$json" -eq 1 ]; then
+      printf '{"threads":{},"agents":{}}\n'
+    else
+      printf 'Sin hilos registrados en %s\n' "$CHATS_DIR"
+    fi
+    return 0
+  fi
+
+  if [ "$json" -eq 1 ]; then
+    cat "$idx"
+    return 0
+  fi
+
+  jq -r '
+    if (.threads | length) == 0 then
+      "Sin hilos registrados."
+    else
+      (["HILO", "MSGS", "ÚLTIMO", "PREVIEW"] | @tsv),
+      (.threads | to_entries | sort_by(-.value.lastAt)[] |
+        [.key, (.value.count | tostring), (.value.lastFrom // "-"), (.value.lastPreview // "" | gsub("[\r\n\t]+"; " "))] | @tsv)
+    end
+  ' "$idx"
+}
+
+main() {
+  [ $# -ge 1 ] || { usage; exit 1; }
+  local sub="$1"
+  shift
+  case "$sub" in
+    targets) cmd_targets "$@" ;;
+    send)    cmd_send "$@" ;;
+    reply)   cmd_reply "$@" ;;
+    log-in)  cmd_log_in "$@" ;;
+    threads) cmd_threads "$@" ;;
+    -h|--help|help) usage ;;
+    *) die "subcomando desconocido: $sub (usa --help)" ;;
+  esac
+}
+
+main "$@"

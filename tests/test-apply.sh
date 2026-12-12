@@ -35,6 +35,7 @@ fi
 STAGE="$TMP/stage"
 make -s -C "$ROOT_DIR" DESTDIR="$STAGE" PREFIX=/usr MODS_DIR="$MODS_SRC" install
 assert_cond "make install instala /usr/bin/kaku-herdr-apply" test -x "$STAGE/usr/bin/kaku-herdr-apply"
+assert_cond "make install instala /usr/bin/kaku-herdr-bot" test -x "$STAGE/usr/bin/kaku-herdr-bot"
 assert_cond "make install NO pisa /usr/bin/hc (propiedad de herdr-core)" test ! -e "$STAGE/usr/bin/hc"
 assert_cond "make install incluye src/herdr-chats/bin/hc" test -x "$STAGE/usr/share/kaku-herdr/src/herdr-chats/bin/hc"
 assert_cond "make install incluye mod kaku-leader" \
@@ -156,6 +157,57 @@ if [ -x /z/pj-omarchy/fo-omarchy/bin/omarchy-refresh-herdr-app ]; then
     fail "omarchy-refresh-herdr-app no respetó keys.json ($out)"
   fi
 fi
+
+# 7. Probar kaku-herdr-bot (send, reply auto-enrutado por task_id, log-in, threads)
+BOT_STORE="$TMP/herdr-chats-store"
+MOCK_HC="$TMP/mock-hc"
+MOCK_HC_LOG="$TMP/mock-hc.log"
+cat >"$MOCK_HC" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >>"$MOCK_HC_LOG"
+if [ "\${1:-}" = "get" ] && [ "\${2:-}" = "--json" ]; then
+  printf '{"address":"t42","name":"worker-test","pid":1000,"foreground":{"pid":2000,"name":"agy"},"argv":["agy"],"labels":{"where":"repos / 1"},"status":{"app":"antigravity","state":"idle"},"turn":3}\n'
+  exit 0
+fi
+exit 0
+EOF
+chmod +x "$MOCK_HC"
+
+# Enviar con HC_TERMINAL_ID activo para probar que kaku-herdr-bot lo limpia y registra como bot externo
+bot_send_out="$(
+  HC_TERMINAL_ID="t99" \
+  KAKU_HERDR_SHARE="$STAGE/usr/share/kaku-herdr" \
+  HERDR_CHATS_REAL_HC="$MOCK_HC" \
+  HERDR_CHATS_DIR="$BOT_STORE" \
+  "$STAGE/usr/bin/kaku-herdr-bot" send t42 "revisa los tests" --bot HAL --task jh1 --json
+)"
+assert_eq "kaku-herdr-bot send devuelve JSON ok" "true" "$(jq -r '.ok' <<<"$bot_send_out")"
+assert_cond "kaku-herdr-bot send invocó hc send con etiqueta [HAL task jh1]" \
+  grep -Fq 'send t42 [HAL task jh1] revisa los tests' "$MOCK_HC_LOG"
+assert_cond "kaku-herdr-bot send creó hilo hal--t42@2000 en store" \
+  bash -c 'jq -e '\''.threads["hal--t42@2000"].count == 1'\'' "$1" >/dev/null' _ "$BOT_STORE/index.json"
+
+# Responder omitiendo --bot: log-grokbot.mjs debe auto-enrutar al bot HAL por task_id=jh1
+KAKU_HERDR_SHARE="$STAGE/usr/share/kaku-herdr" \
+HERDR_CHATS_REAL_HC="$MOCK_HC" \
+HERDR_CHATS_DIR="$BOT_STORE" \
+  "$STAGE/usr/bin/kaku-herdr-bot" reply --bridge t42 --task jh1 --status "done" --agent agy "Todo en verde" >/dev/null
+
+assert_cond "kaku-herdr-bot reply auto-enrutó al hilo hal--t42@2000 (count=2)" \
+  bash -c 'jq -e '\''.threads["hal--t42@2000"].count == 2'\'' "$1" >/dev/null' _ "$BOT_STORE/index.json"
+
+# Probar log-in explícito con grokbot por defecto + threads --json
+KAKU_HERDR_SHARE="$STAGE/usr/share/kaku-herdr" \
+HERDR_CHATS_REAL_HC="$MOCK_HC" \
+HERDR_CHATS_DIR="$BOT_STORE" \
+  "$STAGE/usr/bin/kaku-herdr-bot" log-in t42 "ping inicial" --task g1 >/dev/null
+threads_json="$(
+  KAKU_HERDR_SHARE="$STAGE/usr/share/kaku-herdr" \
+  HERDR_CHATS_DIR="$BOT_STORE" \
+  "$STAGE/usr/bin/kaku-herdr-bot" threads --json
+)"
+assert_cond "kaku-herdr-bot log-in + threads registra hilo grokbot--t42@2000" \
+  bash -c 'jq -e '\''.threads["grokbot--t42@2000"].count == 1'\'' >/dev/null <<<"$1"' _ "$threads_json"
 
 printf '\nResultado: %d ok, %d fallos\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
