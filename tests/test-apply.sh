@@ -69,14 +69,8 @@ exit 0
 EOF
 chmod 755 "$FAKE_BIN/herdr-app"
 
-# Override temporal de keys.personal.json para verificar que se aplica sin ser pisado por herdr-inbox
-cat > "$STAGE/usr/share/kaku-herdr/config/keys.personal.json" <<'EOF'
-{
-  "global": {
-    "ctrl-shift-h": "pane.go:left"
-  }
-}
-EOF
+# Probar los atajos armonizados reales del paquete (config/keys.personal.json)
+# Sin sobrescribir keys.personal.json, para validar el contrato Niri-safe completo.
 
 # 3. Primera ejecución de kaku-herdr-apply
 HOME="$FAKE_HOME" \
@@ -94,10 +88,22 @@ else
   fail "mods/chats debe ser copia real"
 fi
 assert_cond "keys.json es symlink (opt-out de omarchy-refresh-herdr-app)" test -L "$APP_HOME/keys.json"
-assert_eq "keys.json contiene layout:herdr-inbox -> pilot" "mod.open:pilot" \
+assert_eq "keys.json contiene layout:herdr-inbox -> pilot (cmd)" "mod.open:pilot" \
   "$(jq -r '.["layout:herdr-inbox"]["cmd-shift-k"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json aplica override personal" "pane.go:left" \
-  "$(jq -r '.global["ctrl-shift-h"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json contiene layout:herdr-inbox -> pilot (Niri ctrl-alt-k)" "mod.open:pilot" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-k"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json armoniza sidebar (ctrl-shift-b)" "t3-tabs.toggle-sidebar" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-shift-b"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json armoniza panel derecho (ctrl-alt-b)" "t3-tabs.panel" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-b"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json armoniza picker (ctrl-alt-p)" "mod.open:t3-picker" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-p"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json armoniza mod:pilot close (ctrl-alt-x)" "overlay.close" \
+  "$(jq -r '.["mod:pilot"]["ctrl-alt-x"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json armoniza surface-menu en mod:mentions (ctrl-alt-t)" "t3-chrome.surface-menu" \
+  "$(jq -r '.["mod:mentions"]["ctrl-alt-t"] // ""' "$APP_HOME/keys.json")"
+assert_eq "keys.json nunca pisa ctrl-alt-delete (Niri reload)" "" \
+  "$(jq -r '[.. | objects | .["ctrl-alt-delete"]? // empty] | join(",")' "$APP_HOME/keys.json")"
 if [ -x "$FAKE_HOME/.local/bin/pbcopy" ] && [ -x "$FAKE_HOME/.local/bin/osascript" ]; then
   ok "instala shims pbcopy y osascript"
 else

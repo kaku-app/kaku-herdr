@@ -44,6 +44,7 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	for name in herdr-inbox herdr-mentions herdr-chats herdr-pilot; do \
 	  rsync -rlpt --no-acls --no-xattrs --chmod=a+rX,go-w --exclude .git --exclude .github --exclude node_modules "$(MODS_DIR)/$$name/" "$(SHARE)/src/$$name/"; \
 	done; \
+	find "$(SHARE)" -type d -exec chmod 0755 {} +; \
 	install -Dm644 systemd/user/kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.path"; \
 	install -Dm644 systemd/user/kaku-herdr-sync.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.service"; \
 	install -d "$(DESTDIR)$(PREFIX)/lib/systemd/user/default.target.wants"; \
