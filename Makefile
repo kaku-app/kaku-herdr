@@ -42,7 +42,7 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	install -Dm755 shims/osascript "$(SHARE)/shims/osascript"; \
 	install -d "$(SHARE)/src"; \
 	for name in herdr-inbox herdr-mentions herdr-chats herdr-pilot; do \
-	  rsync -a --exclude .git --exclude .github --exclude node_modules "$(MODS_DIR)/$$name/" "$(SHARE)/src/$$name/"; \
+	  rsync -rlpt --no-acls --no-xattrs --chmod=a+rX,go-w --exclude .git --exclude .github --exclude node_modules "$(MODS_DIR)/$$name/" "$(SHARE)/src/$$name/"; \
 	done; \
 	install -Dm644 systemd/user/kaku-herdr-sync.path "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.path"; \
 	install -Dm644 systemd/user/kaku-herdr-sync.service "$(DESTDIR)$(PREFIX)/lib/systemd/user/kaku-herdr-sync.service"; \
