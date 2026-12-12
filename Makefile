@@ -38,6 +38,8 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	install -Dm644 mods.lock.json "$(SHARE)/mods.lock.json"; \
 	install -Dm644 config/keys.personal.json "$(SHARE)/config/keys.personal.json"; \
 	install -Dm644 config/settings.json "$(SHARE)/config/settings.json"; \
+	install -Dm644 mods/kaku-leader/mod.json "$(SHARE)/mods/kaku-leader/mod.json"; \
+	install -Dm644 mods/kaku-leader/main.js "$(SHARE)/mods/kaku-leader/main.js"; \
 	install -Dm755 shims/pbcopy "$(SHARE)/shims/pbcopy"; \
 	install -Dm755 shims/osascript "$(SHARE)/shims/osascript"; \
 	install -d "$(SHARE)/src"; \

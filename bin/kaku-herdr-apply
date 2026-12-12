@@ -186,7 +186,7 @@ merge_keys_additive() {
   mv "$tmp" "$file"
 }
 
-# Fusiona atajos personales (los explícitos en personal ganan sobre defaults).
+# Fusiona atajos personales (los explícitos ganan; un valor null elimina la clave).
 merge_keys_override() {
   local file="$1" extra="$2" tmp
   [ -f "$extra" ] || return 0
@@ -198,7 +198,10 @@ merge_keys_override() {
   tmp="$(mktemp "$TMP_WORK/keys-personal.XXXXXX")"
   jq --slurpfile ov "$extra" '
     reduce ($ov[0] | to_entries[]) as $s (.;
-      .[$s.key] = ((.[$s.key] // {}) + $s.value)
+      .[$s.key] = (
+        ((.[$s.key] // {}) + ($s.value | with_entries(select(.value != null))))
+        | delpaths([$s.value | to_entries[] | select(.value == null) | [.key]])
+      )
     )
   ' "$file" > "$tmp"
   if cmp -s <(jq -S . "$file") <(jq -S . "$tmp"); then
@@ -365,6 +368,13 @@ install_linux_shims() {
   install_shim_file "$SHARE_DIR/shims/osascript" "$bin/osascript"
 }
 
+install_kaku_leader() {
+  log "== Kaku Leader (Alt+Space)"
+  local leader_src="$SHARE_DIR/mods/kaku-leader"
+  [ -d "$leader_src" ] || die "falta el mod kaku-leader en $leader_src"
+  ensure_symlink "$leader_src" "$APP_HOME/mods/kaku-leader"
+}
+
 install_inbox() {
   log "== Herdr Inbox"
   local layout_file="$APP_HOME/layouts/${LAYOUT_NAME}.json"
@@ -476,6 +486,7 @@ check_mod() {
 verify() {
   log "== Verificación"
   local m
+  check_mod kaku-leader
   check_mod mentions
   check_mod chats
   check_mod pilot
@@ -554,6 +565,7 @@ main() {
   verify_sources
 
   prepare_keys_workfile
+  install_kaku_leader
   install_mentions
   install_chats
   install_pilot

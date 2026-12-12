@@ -37,6 +37,8 @@ make -s -C "$ROOT_DIR" DESTDIR="$STAGE" PREFIX=/usr MODS_DIR="$MODS_SRC" install
 assert_cond "make install instala /usr/bin/kaku-herdr-apply" test -x "$STAGE/usr/bin/kaku-herdr-apply"
 assert_cond "make install NO pisa /usr/bin/hc (propiedad de herdr-core)" test ! -e "$STAGE/usr/bin/hc"
 assert_cond "make install incluye src/herdr-chats/bin/hc" test -x "$STAGE/usr/share/kaku-herdr/src/herdr-chats/bin/hc"
+assert_cond "make install incluye mod kaku-leader" \
+  test -f "$STAGE/usr/share/kaku-herdr/mods/kaku-leader/main.js"
 assert_cond "make install habilita kaku-herdr-sync.path en default.target.wants" \
   test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"
 assert_cond "make install habilita kaku-herdr-bootstrap.path en default.target.wants" \
@@ -78,6 +80,9 @@ chmod 755 "$FAKE_BIN/herdr-app"
 # Probar los atajos armonizados reales del paquete (config/keys.personal.json)
 # Sin sobrescribir keys.personal.json, para validar el contrato Niri-safe completo.
 
+# Sembrar un alias viejo de v0.2.x para probar que null lo limpia automáticamente
+printf '{"layout:herdr-inbox":{"ctrl-alt-shift-h":"t3-tabs.home","ctrl-alt-k":"mod.open:pilot"}}\n' > "$APP_HOME/keys.json"
+
 # 3. Primera ejecución de kaku-herdr-apply
 HOME="$FAKE_HOME" \
 PATH="$STAGE/usr/bin:$FAKE_BIN:$PATH" \
@@ -86,6 +91,7 @@ KAKU_HERDR_SHARE="$STAGE/usr/share/kaku-herdr" \
   "$STAGE/usr/bin/kaku-herdr-apply" --skip-plannotator --no-switch-layout >/dev/null
 
 assert_cond "instala layout herdr-inbox.json" test -f "$APP_HOME/layouts/herdr-inbox.json"
+assert_cond "mods/kaku-leader enlazado por symlink" test -L "$APP_HOME/mods/kaku-leader"
 assert_cond "mods/mentions enlazado por symlink" test -L "$APP_HOME/mods/mentions"
 assert_cond "mods/pilot enlazado por symlink" test -L "$APP_HOME/mods/pilot"
 if [ -d "$APP_HOME/mods/chats" ] && [ ! -L "$APP_HOME/mods/chats" ]; then
@@ -94,20 +100,18 @@ else
   fail "mods/chats debe ser copia real"
 fi
 assert_cond "keys.json es symlink (opt-out de omarchy-refresh-herdr-app)" test -L "$APP_HOME/keys.json"
-assert_eq "keys.json contiene layout:herdr-inbox -> pilot (cmd)" "mod.open:pilot" \
-  "$(jq -r '.["layout:herdr-inbox"]["cmd-shift-k"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json contiene layout:herdr-inbox -> pilot (Niri ctrl-alt-k)" "mod.open:pilot" \
-  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-k"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json armoniza sidebar (ctrl-shift-b)" "t3-tabs.toggle-sidebar" \
+assert_eq "global alt-space abre kaku-leader" "mod.open:kaku-leader" \
+  "$(jq -r '.global["alt-space"] // ""' "$APP_HOME/keys.json")"
+assert_eq "layout:herdr-inbox alt-space abre kaku-leader" "mod.open:kaku-leader" \
+  "$(jq -r '.["layout:herdr-inbox"]["alt-space"] // ""' "$APP_HOME/keys.json")"
+assert_eq "layout:herdr-inbox sidebar (ctrl-shift-b)" "t3-tabs.toggle-sidebar" \
   "$(jq -r '.["layout:herdr-inbox"]["ctrl-shift-b"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json armoniza panel derecho (ctrl-alt-b)" "t3-tabs.panel" \
-  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-b"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json armoniza picker (ctrl-alt-p)" "mod.open:t3-picker" \
-  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-p"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json armoniza mod:pilot close (ctrl-alt-x)" "overlay.close" \
-  "$(jq -r '.["mod:pilot"]["ctrl-alt-x"] // ""' "$APP_HOME/keys.json")"
-assert_eq "keys.json armoniza surface-menu en mod:mentions (ctrl-alt-t)" "t3-chrome.surface-menu" \
-  "$(jq -r '.["mod:mentions"]["ctrl-alt-t"] // ""' "$APP_HOME/keys.json")"
+assert_eq "limpia alias legado de 4 teclas ctrl-alt-shift-h" "" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-shift-h"] // ""' "$APP_HOME/keys.json")"
+assert_eq "limpia alias legado ctrl-alt-k (SSoT alt-space)" "" \
+  "$(jq -r '.["layout:herdr-inbox"]["ctrl-alt-k"] // ""' "$APP_HOME/keys.json")"
+assert_eq "mod:kaku-leader cierra con escape" "overlay.close" \
+  "$(jq -r '.["mod:kaku-leader"]["escape"] // ""' "$APP_HOME/keys.json")"
 assert_eq "keys.json nunca pisa ctrl-alt-delete (Niri reload)" "" \
   "$(jq -r '[.. | objects | .["ctrl-alt-delete"]? // empty] | join(",")' "$APP_HOME/keys.json")"
 if [ -x "$FAKE_HOME/.local/bin/pbcopy" ] && [ -x "$FAKE_HOME/.local/bin/osascript" ]; then

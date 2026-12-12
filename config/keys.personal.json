@@ -1,41 +1,52 @@
 {
   "global": {
-    "ctrl-alt-k": "mod.open:pilot"
+    "alt-space": "mod.open:kaku-leader",
+    "ctrl-alt-k": null
   },
   "layout:herdr-inbox": {
-    "ctrl-alt-k": "mod.open:pilot",
+    "alt-space": "mod.open:kaku-leader",
     "ctrl-shift-b": "t3-tabs.toggle-sidebar",
-    "ctrl-alt-b": "t3-tabs.panel",
-    "ctrl-alt-d": "t3-tabs.details",
-    "ctrl-alt-shift-l": "t3-tabs.sidebar",
-    "ctrl-alt-f": "t3-tabs.filter",
-    "ctrl-alt-p": "mod.open:t3-picker",
-    "ctrl-alt-e": "t3-tabs.files",
-    "ctrl-alt-g": "t3-tabs.review",
-    "ctrl-alt-shift-h": "t3-tabs.home",
-    "ctrl-alt-s": "t3-tabs.settle",
-    "ctrl-alt-z": "t3-tabs.undo",
-    "ctrl-alt-.": "t3-tabs.idle-next",
-    "ctrl-alt-,": "t3-tabs.settings"
+    "ctrl-alt-k": null,
+    "ctrl-alt-b": null,
+    "ctrl-alt-d": null,
+    "ctrl-alt-shift-l": null,
+    "ctrl-alt-f": null,
+    "ctrl-alt-p": null,
+    "ctrl-alt-e": null,
+    "ctrl-alt-g": null,
+    "ctrl-alt-shift-h": null,
+    "ctrl-alt-s": null,
+    "ctrl-alt-z": null,
+    "ctrl-alt-.": null,
+    "ctrl-alt-,": null
+  },
+  "mod:kaku-leader": {
+    "escape": "overlay.close",
+    "alt-space": "overlay.close"
   },
   "mod:pilot": {
-    "ctrl-alt-x": "overlay.close",
-    "ctrl-alt-shift-x": "overlay.close"
+    "alt-space": "overlay.close",
+    "ctrl-alt-x": null,
+    "ctrl-alt-shift-x": null
   },
   "mod:mentions": {
-    "ctrl-alt-t": "t3-chrome.surface-menu",
-    "ctrl-alt-c": "t3-chrome.surface-menu"
+    "alt-space": "mod.open:kaku-leader",
+    "ctrl-alt-t": null,
+    "ctrl-alt-c": null
   },
   "mod:chats": {
-    "ctrl-alt-t": "t3-chrome.surface-menu",
-    "ctrl-alt-c": "t3-chrome.surface-menu"
+    "alt-space": "mod.open:kaku-leader",
+    "ctrl-alt-t": null,
+    "ctrl-alt-c": null
   },
   "mod:t3-files": {
-    "ctrl-alt-t": "t3-chrome.surface-menu",
-    "ctrl-alt-c": "t3-chrome.surface-menu"
+    "alt-space": "mod.open:kaku-leader",
+    "ctrl-alt-t": null,
+    "ctrl-alt-c": null
   },
   "mod:review": {
-    "ctrl-alt-t": "t3-chrome.surface-menu",
-    "ctrl-alt-c": "t3-chrome.surface-menu"
+    "alt-space": "mod.open:kaku-leader",
+    "ctrl-alt-t": null,
+    "ctrl-alt-c": null
   }
 }

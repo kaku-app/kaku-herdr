@@ -30,9 +30,9 @@ kaku-herdr-apply --skip-plannotator # sincroniza offline sin tocar Plannotator
 kaku-herdr-apply --no-switch-layout # no cambia el layout activo
 ```
 
-## Atajos armonizados para Linux / Niri
+## Atajos armonizados para Linux / Niri (`Alt+Space`)
 
-Ver la chuleta completa sin colisiones con Niri (`Mod`/`Super`) en [`docs/keybindings-niri.md`](docs/keybindings-niri.md). Todas las acciones de `herdr-inbox`, `pilot`, `mentions` y `chats` tienen equivalente nativo en `Ctrl+Alt+<tecla>` (y `Ctrl+Shift+B` para el sidebar).
+Ver la chuleta completa sin colisiones con Niri (`Mod`/`Super`) ni acordes de 4 teclas en [`docs/keybindings-niri.md`](docs/keybindings-niri.md). **`Alt+Space`** abre el overlay *Which-Key* `kaku-leader` (1 sola tecla por acción).
 
 ## Desarrollo local y pruebas
 

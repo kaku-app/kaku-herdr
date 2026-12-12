@@ -1,44 +1,49 @@
-# Mapa de Keybindings Armonizado: Herdr App (kaku-herdr) + Niri
+# Mapa de Keybindings Armonizado: `Alt+Space` (`kaku-leader`) + Niri
 
-En Wayland/GPUI (`herdr-app`), los atajos `cmd-*` de macOS se mapean a **`Super` (`Mod`)**, tecla reservada por el compositor **Niri** (`Mod+B`, `Mod+K`, `Mod+P`, `Mod+T`, `Mod+W`, `Mod+1..9`, `Mod+[`/`]`, `Mod+Shift+H/K/L`, `Mod+Alt+B`, etc.).
+En Wayland/GPUI (`herdr-app`), los atajos `cmd-*` de macOS se mapean a **`Super` (`Mod`)**, tecla reservada para **Niri**. Y `Ctrl+B` choca con Neovim (*Page Up*), Readline y tmux.
 
-Para eliminar todas las colisiones con Niri **sin ceder funcionalidad de nuestros forks** (`herdr-inbox`, `herdr-pilot`, `herdr-mentions`, `herdr-chats`) ni pisar `Ctrl+<letra>` de la terminal, `kaku-herdr` estandariza todas las acciones de Herdr App bajo **`Ctrl+Alt+<tecla>`** (y `Ctrl+Shift+B` para el sidebar), dejando el 100% de `Mod`/`Super` libre para Niri.
+Por eso `kaku-herdr` establece **`Alt+Space`** como **única tecla líder** (0 colisiones en Niri, Clavis, shells y editores): al pulsar `Alt+Space` aparece al pie de Herdr App la barra *Which-Key* **`kaku-leader`**, y con **1 sola tecla** ejecutas cualquier acción — **cero acordes de 4 teclas (`Ctrl+Alt+Shift+*`)**.
 
-## Chuleta Linux / Niri (`layout:herdr-inbox`)
+## Flujo `Alt+Space` → 1 tecla (`kaku-leader`)
 
-| Acción | Atajo Linux (Niri-safe) | Equivalente macOS (`cmd-*`) |
+| Grupo | Tecla tras `Alt+Space` | Acción |
 |---|---|---|
-| Abrir **Herdr Pilot** | `Ctrl+Alt+K` | `Cmd+Shift+K` *(chocaba con `Mod+Shift+K`)* |
-| Mostrar/ocultar **Sidebar** | `Ctrl+Shift+B` | `Cmd+B` *(chocaba con `Mod+B` Zen)* |
-| Enfocar **Sidebar** | `Ctrl+Alt+Shift+L` | `Cmd+Shift+L` *(chocaba con `Mod+Shift+L`)* |
-| Toggle **Panel derecho** (Mentions/Chats/Files) | `Ctrl+Alt+B` | `Cmd+Alt+B` *(chocaba con `Mod+Alt+B`)* |
-| Panel **Details** | `Ctrl+Alt+D` | `Cmd+Shift+B` |
-| Panel **Files** | `Ctrl+Alt+E` | `Cmd+Shift+E` |
-| Panel **Git Review** | `Ctrl+Alt+G` | `Cmd+Shift+G` |
-| **Filtrar** Inbox | `Ctrl+Alt+F` | `Cmd+K` *(chocaba con `Mod+K`)* |
-| **Picker** de workspaces/tabs | `Ctrl+Alt+P` | `Cmd+P` *(chocaba con `Mod+P` Clipboard)* |
-| Vista **Home** | `Ctrl+Alt+Shift+H` | `Cmd+Shift+H` *(chocaba con `Mod+Shift+H`)* |
-| **Settle** (marcar leído) | `Ctrl+Alt+S` | `Cmd+Shift+S` |
-| **Undo** (deshacer cierre/settle) | `Ctrl+Alt+Z` | `Cmd+Shift+Z` |
-| **Cleanup** | `Ctrl+Alt+R` | `Cmd+Shift+R` |
-| Siguiente agente **idle** | `Ctrl+Alt+.` | `Cmd+.` |
-| **Ajustes** de Inbox | `Ctrl+Alt+,` | `Cmd+Shift+,` |
-| **Nuevo tab** / Menú de superficie en panel derecho | `Ctrl+Alt+C` / `Ctrl+Alt+T` | `Cmd+T` *(chocaba con `Mod+T` Kitty)* |
-| **Cerrar panel / overlay** (incl. Pilot) | `Ctrl+Alt+X` | `Cmd+Shift+W` |
-| **Cerrar tab / overlay** (incl. Pilot) | `Ctrl+Alt+Shift+X` | `Cmd+W` *(chocaba con `Mod+W`)* |
-| Seleccionar **Tab 1..9** | `Ctrl+Alt+1..9` | `Cmd+1..9` *(chocaba con `Mod+1..9`)* |
-| Seleccionar **Space 1..9** | `Ctrl+1..9` / `Ctrl+Alt+Shift+1..9` | `Ctrl+1..9` |
-| Tab anterior / siguiente | `Ctrl+Alt+[` / `Ctrl+Alt+]` | `Cmd+Shift+[` / `Cmd+Shift+]` |
-| Agente/item anterior / siguiente | `Ctrl+Shift+[` / `Ctrl+Shift+]` | `Cmd+[` / `Cmd+]` *(chocaba con `Mod+[`/`]`)* |
-| Space anterior / siguiente | `Ctrl+Alt+Shift+[` / `Ctrl+Alt+Shift+]` | `Cmd+Alt+[` / `Cmd+Alt+]` |
-| Redimensionar sidebar / panel | `Ctrl+Alt+H` / `Ctrl+Alt+L` | `Ctrl+Alt+H` / `Ctrl+Alt+L` |
-| Ciclar tabs / paneles | `Ctrl+Tab` / `Ctrl+Shift+Tab` | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| **Navegación** | `k` | Abrir **Herdr Pilot** |
+| | `p` | **Picker** de workspaces y tabs |
+| | `f` | **Filter** Inbox |
+| | `h` | Volver a **Home** |
+| | `l` | Enfocar **Sidebar** |
+| | `.` | Siguiente agente **idle** |
+| **Paneles** | `b` | Mostrar / ocultar **Sidebar** |
+| | `o` | Mostrar / ocultar **Panel derecho** (Mentions / Chats / Files) |
+| | `e` | Abrir panel **Files** |
+| | `g` | Abrir panel **Git Review** |
+| | `d` | Abrir panel **Details** |
+| | `t` | Menú de **superficies** del panel derecho |
+| **Inbox** | `s` | **Settle** (archivar agente) |
+| | `z` | **Undo** settle/cierre |
+| | `r` | **Clean up** |
+| | `,` | **Settings** del layout Inbox |
+| **Tabs & Spaces** | `c` | **Nuevo tab** (o New en Home) |
+| | `n` | **Nuevo espacio** |
+| | `x` | **Cerrar pane** |
+| | `q` | **Cerrar tab** |
+| | `[` / `]` | Space **anterior / siguiente** |
+| | `1` … `9` | Ir a **Tab 1..9** |
+| **Cancelar** | `Esc` / `Alt+Space` | Cerrar la barra líder |
 
-## Atajos globales preservados sin conflicto
+## Atajos directos rápidos (máximo 2–3 teclas, sin 4 teclas)
 
-- `Ctrl+Shift+P` → `app.palette` (Command Palette de Herdr App)
-- `Ctrl+Shift+L` → `layout.switch` (Selector de layout)
-- `Ctrl+Shift+Z` → `pane.zoom` (Zoom de panel)
+Para movimientos repetitivos donde un líder sería más lento:
+
+- `Alt+H/J/K/L` → Foco entre panes (`Alt+Shift+H/J/K/L` intercambiar)
+- `Ctrl+1..9` → Saltar a Space 1..9
+- `Ctrl+Tab` / `Ctrl+Shift+Tab` → Ciclar tabs o superficies del panel
+- `Ctrl+Shift+]` / `Ctrl+Shift+[` → Siguiente / anterior card en Inbox
+- `Ctrl+Shift+B` → Toggle rápido de Sidebar
+- `Ctrl+Alt+H` / `Ctrl+Alt+L` → Redimensionar sidebar o panel derecho
+- `Ctrl+Shift+P` → Paleta de comandos de Herdr App
+- `Ctrl+Shift+L` → Selector de layout
+- `Ctrl+Shift+Z` → Zoom de pane
 - `Ctrl+Shift+O` / `Ctrl+Shift+E` → Split derecha / abajo
-- `Alt+H/J/K/L` → Navegación entre paneles (`Alt+Shift+H/J/K/L` para intercambiar)
-- `Ctrl+Alt+Delete` → Reservado a Niri (`Reload Desktop: Niri & Clavis Shell`), nunca usado por Herdr App.
+- `Ctrl+Alt+Shift+Escape` → Escape hatch irrompible (reset a layout `main`)

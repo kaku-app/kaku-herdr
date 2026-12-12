@@ -1,0 +1,12 @@
+{
+  "place": "none",
+  "title": "Kaku Leader",
+  "overlay": {
+    "kind": "popup",
+    "frame": "none",
+    "at": "bottom",
+    "offset": 18,
+    "width": 880,
+    "height": 132
+  }
+}
