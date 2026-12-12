@@ -5,8 +5,8 @@
     "kind": "popup",
     "frame": "none",
     "at": "bottom",
-    "offset": 18,
-    "width": 880,
-    "height": 132
+    "offset": 24,
+    "width": 848,
+    "height": 308
   }
 }
