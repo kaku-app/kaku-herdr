@@ -35,7 +35,8 @@ fi
 STAGE="$TMP/stage"
 make -s -C "$ROOT_DIR" DESTDIR="$STAGE" PREFIX=/usr MODS_DIR="$MODS_SRC" install
 assert_cond "make install instala /usr/bin/kaku-herdr-apply" test -x "$STAGE/usr/bin/kaku-herdr-apply"
-assert_cond "make install instala /usr/bin/hc" test -x "$STAGE/usr/bin/hc"
+assert_cond "make install NO pisa /usr/bin/hc (propiedad de herdr-core)" test ! -e "$STAGE/usr/bin/hc"
+assert_cond "make install incluye src/herdr-chats/bin/hc" test -x "$STAGE/usr/share/kaku-herdr/src/herdr-chats/bin/hc"
 assert_cond "make install habilita kaku-herdr-sync.path en default.target.wants" \
   test -L "$STAGE/usr/lib/systemd/user/default.target.wants/kaku-herdr-sync.path"
 
@@ -102,6 +103,7 @@ if [ -x "$FAKE_HOME/.local/bin/pbcopy" ] && [ -x "$FAKE_HOME/.local/bin/osascrip
 else
   fail "faltan shims Linux"
 fi
+assert_cond "enlaza shim ~/.local/bin/hc al paquete" test -L "$FAKE_HOME/.local/bin/hc"
 assert_eq ".bashrc no fue modificado" "# bashrc intacto" "$(cat "$FAKE_HOME/.bashrc")"
 assert_eq "config.fish no fue modificado" "# fish intacto" "$(cat "$FAKE_HOME/.config/fish/config.fish")"
 

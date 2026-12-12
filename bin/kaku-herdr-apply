@@ -312,8 +312,9 @@ install_chats() {
   rsync -rlpt --chmod=u+w --delete \
     --exclude gpui-kit.d.ts --exclude jsconfig.json \
     "$SRC_DIR/herdr-chats/mod/chats/" "$APP_HOME/mods/chats/"
-  # En Arch, /usr/bin/hc ya viene en el paquete; en modo dev local, enlazar en ~/.local/bin/hc.
-  if ! command -v hc >/dev/null 2>&1 && [ -x "$SRC_DIR/herdr-chats/bin/hc" ]; then
+  # /usr/bin/hc pertenece a herdr-core; herdr-chats/bin/hc es un shim envoltorio
+  # que debe preceder a /usr/bin en PATH y resolver log-hc.mjs vía readlink.
+  if [ -x "$SRC_DIR/herdr-chats/bin/hc" ]; then
     ensure_symlink "$SRC_DIR/herdr-chats/bin/hc" "$HOME_DIR/.local/bin/hc"
   fi
 }

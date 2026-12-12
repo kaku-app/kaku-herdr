@@ -4,9 +4,9 @@ Fuente única de la verdad (**SSoT**) de **Herdr App** para la suite **革 | kak
 
 ## Arquitectura
 
-- **Empaquetado Arch (`pacman` vía `[omarchy-personal]`):** instala en `/usr/bin/{kaku-herdr-apply,hc}`, `/usr/share/kaku-herdr/` y `/usr/lib/systemd/user/kaku-herdr-sync.{path,service}`.
+- **Empaquetado Arch (`pacman` vía `[omarchy-personal]`):** instala en `/usr/bin/kaku-herdr-apply`, `/usr/share/kaku-herdr/` y `/usr/lib/systemd/user/kaku-herdr-sync.{path,service}`.
 - **Sincronización automática sin Chezmoi:** `kaku-herdr-sync.path` (habilitado vía `default.target.wants`) vigila `/usr/share/kaku-herdr/version`. Cada vez que `pacman -Syu` actualiza `kaku-herdr`, `systemd --user` dispara `kaku-herdr-apply` en tu sesión.
-- **Sin choques con dotfiles de shells:** `hc` vive en `/usr/bin/hc` y los shims Linux en `~/.local/bin/`; nunca se modifican `.bashrc`, `.zshrc` ni `config.fish`.
+- **Sin choques con dotfiles de shells ni con `herdr-core`:** `/usr/bin/hc` sigue siendo de `herdr-core`, y el shim envoltorio de `herdr-chats` + los shims Linux se enlazan en `~/.local/bin/` (ya en `PATH`); nunca se modifican `.bashrc`, `.zshrc` ni `config.fish`.
 - **Blindaje de atajos:** `keys.json` se guarda en `~/.local/share/kaku-herdr/keys.json` y se enlaza por symlink en `~/.config/herdr-app/keys.json`, activando el opt-out oficial de `omarchy-refresh-herdr-app`.
 
 ## Componentes pinneados (`mods.lock.json`)
@@ -15,7 +15,7 @@ Fuente única de la verdad (**SSoT**) de **Herdr App** para la suite **革 | kak
 |---|---|---|
 | Herdr Inbox | `kaku-app/herdr-inbox` | Layout `herdr-inbox` + mods `t3-*` (copia real para SVGs) |
 | Herdr Mentions | `kaku-app/herdr-mentions` | `mods/mentions` (symlink al paquete) |
-| Herdr Chats | `kaku-app/herdr-chats` | `mods/chats` (copia real) + `/usr/bin/hc` |
+| Herdr Chats | `kaku-app/herdr-chats` | `mods/chats` (copia real) + shim `~/.local/bin/hc` |
 | Herdr Pilot | `kaku-app/herdr-pilot` | `mods/pilot` (symlink) + atajos |
 | Plannotator | `plannotator.ai/install.sh` | Experiencia completa por defecto (binario + skills + hooks Pi/OpenCode/Gemini) |
 

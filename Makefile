@@ -34,7 +34,6 @@ install: ## Instala kaku-herdr en DESTDIR/PREFIX (contrato PKGBUILD)
 	  [ -d "$(MODS_DIR)/$$name" ] || { printf 'error: falta %s/%s (corre make fetch-mods o pasa MODS_DIR=...)\n' "$(MODS_DIR)" "$$name" >&2; exit 1; }; \
 	done; \
 	install -Dm755 bin/kaku-herdr-apply "$(DESTDIR)$(PREFIX)/bin/kaku-herdr-apply"; \
-	install -Dm755 "$(MODS_DIR)/herdr-chats/bin/hc" "$(DESTDIR)$(PREFIX)/bin/hc"; \
 	install -Dm644 VERSION "$(SHARE)/version"; \
 	install -Dm644 mods.lock.json "$(SHARE)/mods.lock.json"; \
 	install -Dm644 config/keys.personal.json "$(SHARE)/config/keys.personal.json"; \
